@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>FireAI: a personal AI assistant for your desktop</title>
+    <meta
+      name="description"
+      content="FireAI is a desktop AI assistant that works across your own mail, calendar, files and code, with your own AI provider. Your data stays on your computer."
+    />
+    <link rel="icon" href="flame.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="site.css" />
+  </head>
+  <body>
+    <header class="wrap top">
+      <a class="brand" href="index.html"><img src="flame.svg" alt="" />FireAI</a>
+      <nav aria-label="Pages">
+        <a href="index.html" aria-current="page">Home</a>
+        <a href="privacy.html">Privacy</a>
+        <a href="terms.html">Terms</a>
+      </nav>
+    </header>
+    <main class="wrap">
+      <section class="hero">
+        <h1>A personal AI assistant that lives on <em>your</em> desktop.</h1>
+        <p>
+          FireAI is a desktop app that chats with the AI provider you choose and works across your
+          own accounts: Gmail, Google Calendar, Google Drive, GitHub and the web. It runs on your
+          computer, with your keys, and keeps your data there.
+        </p>
+      </section>
+
+      <ul class="grid">
+        <li class="card">
+          <h2>Mail, calendar and files</h2>
+          <p>
+            Ask it to find an email, summarise a thread, draft a reply, check your day or look
+            something up in Drive. It prepares; you decide what is sent.
+          </p>
+        </li>
+        <li class="card">
+          <h2>Projects</h2>
+          <p>
+            Gather a piece of work in one place: its tasks, chats, a board of tickets, the code on
+            your computer and a knowledge base of files the assistant can search.
+          </p>
+        </li>
+        <li class="card">
+          <h2>Updates that matter</h2>
+          <p>
+            New mail, GitHub activity and upcoming events arrive as cards, with the groundwork
+            already done where the assistant can get a head start.
+          </p>
+        </li>
+        <li class="card">
+          <h2>Your choice of AI</h2>
+          <p>
+            Use Anthropic, OpenAI, Google, DeepSeek, or a model running on your own machine with
+            Ollama. You bring the key; you can change provider at any time.
+          </p>
+        </li>
+        <li class="card">
+          <h2>A calm start to the day</h2>
+          <p>
+            A landing screen with the time, today's headlines, your calendar, the weather and
+            internet radio, arranged the way you like it.
+          </p>
+        </li>
+        <li class="card">
+          <h2>Nothing sent without you</h2>
+          <p>
+            Anything that leaves the app (an email, a calendar event, a post, a change on GitHub) is
+            shown to you first and happens only when you approve it.
+          </p>
+        </li>
+      </ul>
+
+      <section class="card wide" id="data">
+        <h2>How your data is handled</h2>
+        <ul>
+          <li>
+            <strong>It stays on your computer.</strong> Chats, settings, projects and everything the
+            app remembers are stored locally. FireAI has no servers of its own and no account to
+            create.
+          </li>
+          <li>
+            <strong>Your keys, kept safe.</strong> API keys and sign-ins are encrypted with your
+            operating system's keychain and are only ever sent to the service they belong to.
+          </li>
+          <li><strong>No tracking.</strong> The app has no analytics, advertising or telemetry.</li>
+          <li>
+            <strong>You choose who sees what.</strong> What you ask, and what the assistant reads to
+            answer you, goes to the AI provider you picked and nowhere else.
+          </li>
+        </ul>
+        <p style="margin-top: 1rem">
+          The details are in the <a href="privacy.html">privacy policy</a>, including how FireAI
+          uses data from your Google account.
+        </p>
+      </section>
+    </main>
+    <footer class="wrap foot">
+      <span>© 2026 {{OPERATOR_NAME}}</span>
+      <a href="privacy.html">Privacy policy</a>
+      <a href="terms.html">Terms of service</a>
+      <a href="mailto:{{CONTACT_EMAIL}}">Contact</a>
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,114 @@
+:root {
+  color-scheme: light dark;
+  --ink: #1d1a18;
+  --muted: #6f6862;
+  --surface: #ffffff;
+  --tile: #f3efec;
+  --line: #ded7d1;
+  --fire: #f2622a;
+  --fire-ink: #ffffff;
+  --bad: #b3261e;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #f3eeea;
+    --muted: #a59c95;
+    --surface: #1c1917;
+    --tile: #2a2623;
+    --line: #3d3733;
+    --fire: #ff7a45;
+    --fire-ink: #1b0a02;
+    --bad: #ff8a80;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--surface);
+  color: var(--ink);
+  font:
+    14px/1.45 system-ui,
+    sans-serif;
+}
+body.popup {
+  width: 320px;
+  padding: 14px;
+}
+body.options {
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 40px 20px;
+}
+h1 {
+  margin: 0 0 8px;
+  font-size: 22px;
+}
+form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+form[hidden],
+button[hidden] {
+  display: none;
+}
+label span {
+  display: block;
+  margin-bottom: 3px;
+  color: var(--muted);
+  font-size: 12px;
+}
+input,
+select {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--tile);
+  color: inherit;
+  font: inherit;
+}
+input:focus-visible,
+select:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--fire);
+  outline-offset: 1px;
+}
+button {
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--tile);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+button.primary {
+  border-color: transparent;
+  background: var(--fire);
+  color: var(--fire-ink);
+  font-weight: 600;
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+#message {
+  margin: 10px 0 0;
+  color: var(--muted);
+}
+#message:empty {
+  display: none;
+}
+#message[data-tone='bad'] {
+  color: var(--bad);
+}
+#message[data-tone='good'] {
+  color: var(--ink);
+  font-weight: 600;
+}
+#setup {
+  margin-top: 10px;
+}

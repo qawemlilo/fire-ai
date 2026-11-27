@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>FireAI Bookmarker</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body class="options">
+    <h1>FireAI Bookmarker</h1>
+    <p>
+      This extension saves pages to the FireAI app on this computer. To connect the two, open
+      FireAI, go to <strong>Settings › Chrome</strong>, turn saving on and copy the pairing code
+      shown there.
+    </p>
+    <form id="pair">
+      <label>
+        <span>Pairing code</span>
+        <input id="code" autocomplete="off" spellcheck="false" required />
+      </label>
+      <button type="submit" class="primary">Save and test</button>
+    </form>
+    <p id="message" role="status"></p>
+    <script type="module" src="./src/options.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,247 @@
+/* FireAI's public pages: home, privacy policy and terms of service. No scripts, no outside files. */
+:root {
+  --sky: radial-gradient(130% 90% at 50% 0%, #e9eff9 0%, #c4d3ec 55%, #a9b9d4 100%);
+  --card: rgb(255 255 255 / 0.62);
+  --ink: #131a24;
+  --muted: #566378;
+  --line: rgb(19 26 36 / 0.12);
+  --accent: #1f4fd1;
+  --fire: #f2622a;
+  --fire-ink: #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --sky: radial-gradient(130% 90% at 50% 0%, #2b3a59 0%, #18233b 50%, #0e1524 100%);
+    --card: rgb(255 255 255 / 0.07);
+    --ink: #eef2f8;
+    --muted: #9eabc0;
+    --line: rgb(255 255 255 / 0.14);
+    --accent: #a3bcff;
+    --fire: #ff7a45;
+    --fire-ink: #1b0a02;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  font:
+    17px/1.6 'Hanken Grotesk',
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  color: var(--ink);
+  background: var(--sky) fixed;
+}
+a {
+  color: var(--accent);
+  text-underline-offset: 0.15em;
+}
+.wrap {
+  width: 100%;
+  max-width: 62rem;
+  margin: 0 auto;
+  padding: 0 1.25rem;
+}
+.narrow {
+  max-width: 46rem;
+}
+
+/* The bar across the top */
+.top {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  padding-top: 1.25rem;
+  padding-bottom: 1.25rem;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-right: auto;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  text-decoration: none;
+}
+.brand img {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+.top nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  font-size: 0.95rem;
+}
+.top nav a {
+  color: var(--muted);
+  text-decoration: none;
+}
+.top nav a:hover,
+.top nav a[aria-current='page'] {
+  color: var(--ink);
+}
+
+/* Home */
+.hero {
+  padding: 4.5rem 0 3.5rem;
+}
+.hero h1 {
+  margin: 0;
+  max-width: 16ch;
+  font-size: clamp(2.5rem, 7vw, 4.5rem);
+  font-weight: 300;
+  line-height: 1.02;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+.hero h1 em {
+  font-style: normal;
+  font-weight: 600;
+  color: var(--fire);
+}
+.hero p {
+  max-width: 38rem;
+  margin: 1.5rem 0 0;
+  font-size: 1.2rem;
+  color: var(--muted);
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+  gap: 1rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+.card {
+  padding: 1.5rem;
+  border-radius: 1.75rem;
+  background: var(--card);
+}
+.card h2,
+.card h3 {
+  margin: 0 0 0.4rem;
+  font-size: 1.1rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.card p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.98rem;
+  line-height: 1.5;
+}
+.wide {
+  margin-bottom: 1rem;
+  padding: 2rem;
+}
+.wide h2 {
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.wide ul {
+  margin: 1rem 0 0;
+  padding-left: 1.2rem;
+  color: var(--muted);
+}
+.wide li + li {
+  margin-top: 0.4rem;
+}
+.wide strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* Privacy policy and terms */
+.doc {
+  margin: 1.5rem auto 3rem;
+  padding: 2.5rem clamp(1.25rem, 5vw, 3rem);
+  border-radius: 1.75rem;
+  background: var(--card);
+}
+.doc h1 {
+  margin: 0;
+  font-size: clamp(2rem, 5vw, 2.75rem);
+  font-weight: 300;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+.doc .dated {
+  margin: 0.5rem 0 2rem;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+.doc h2 {
+  margin: 2.25rem 0 0.5rem;
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.doc p,
+.doc ul {
+  margin: 0.6rem 0;
+}
+.doc ul {
+  padding-left: 1.2rem;
+}
+.doc li + li {
+  margin-top: 0.35rem;
+}
+.doc table {
+  width: 100%;
+  margin: 1rem 0;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+.doc th,
+.doc td {
+  padding: 0.6rem 0.75rem 0.6rem 0;
+  border-top: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.doc th {
+  font-weight: 600;
+}
+.scroll {
+  overflow-x: auto;
+}
+.note {
+  margin: 1.25rem 0;
+  padding: 1rem 1.25rem;
+  border-left: 3px solid var(--fire);
+  border-radius: 0 0.75rem 0.75rem 0;
+  background: var(--card);
+}
+
+/* The foot of every page */
+.foot {
+  margin-top: auto;
+  padding-top: 1.5rem;
+  padding-bottom: 2rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.foot span {
+  margin-right: auto;
+}
+.foot a {
+  color: var(--muted);
+}

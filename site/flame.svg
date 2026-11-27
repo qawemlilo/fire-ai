@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="FireAI">
+  <defs>
+    <path id="f-shape" d="M262 40 C300 110 392 170 392 300 C392 392 330 452 256 452 C182 452 120 392 120 304 C120 250 146 208 176 176 C180 214 196 236 216 244 C200 170 222 96 262 40 Z"/>
+    <linearGradient id="f-outer" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FF2D2D"/>
+      <stop offset="0.55" stop-color="#FF6A13"/>
+      <stop offset="1" stop-color="#FFA51F"/>
+    </linearGradient>
+    <linearGradient id="f-mid" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FF8A1C"/>
+      <stop offset="1" stop-color="#FFD43B"/>
+    </linearGradient>
+    <linearGradient id="f-core" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFE066"/>
+      <stop offset="1" stop-color="#FFFDF2"/>
+    </linearGradient>
+    <radialGradient id="f-halo" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FF9A2E" stop-opacity="0.55"/>
+      <stop offset="0.6" stop-color="#FF5A1F" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#FF3D1F" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="f-blur" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="26"/>
+    </filter>
+    <filter id="f-wide" x="-100%" y="-100%" width="300%" height="300%">
+      <feGaussianBlur stdDeviation="58"/>
+    </filter>
+    <filter id="f-soft" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="9"/>
+    </filter>
+  </defs>
+  <!-- Scaled in from the edges so the glow has room to fade out. -->
+  <g transform="translate(256 256) scale(0.8) translate(-256 -246)">
+    <!-- glow -->
+    <circle cx="256" cy="290" r="250" fill="url(#f-halo)"/>
+    <use href="#f-shape" fill="#FF5A14" opacity="0.7" filter="url(#f-wide)"/>
+    <use href="#f-shape" fill="#FF8A2A" opacity="0.95" filter="url(#f-blur)"/>
+    <!-- flame: three layers, hottest in the middle -->
+    <use href="#f-shape" fill="url(#f-outer)"/>
+    <use href="#f-shape" fill="url(#f-mid)" transform="translate(262 452) scale(-0.68 0.68) translate(-256 -452)"/>
+    <use href="#f-shape" fill="#FFF3B0" opacity="0.9" filter="url(#f-soft)" transform="translate(256 448) scale(0.4) translate(-256 -452)"/>
+    <use href="#f-shape" fill="url(#f-core)" transform="translate(256 450) scale(0.4) translate(-256 -452)"/>
+  </g>
+</svg>

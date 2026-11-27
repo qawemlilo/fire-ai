@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Save to FireAI</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body class="popup">
+    <form id="save" hidden>
+      <label>
+        <span>Name</span>
+        <input id="title" maxlength="300" required />
+      </label>
+      <label>
+        <span>Folder</span>
+        <select id="folder"></select>
+      </label>
+      <button id="submit" type="submit" class="primary">Save to FireAI</button>
+    </form>
+    <p id="message" role="status">Looking for FireAI…</p>
+    <button id="setup" type="button" hidden>Open the extension’s options</button>
+    <script type="module" src="./src/popup.ts"></script>
+  </body>
+</html>

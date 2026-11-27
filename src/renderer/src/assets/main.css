@@ -1,0 +1,544 @@
+@import 'tailwindcss';
+@plugin '@tailwindcss/typography';
+
+@import '@fontsource-variable/hanken-grotesk';
+
+/*
+  Colour tokens. Light and dark are chosen by prefers-color-scheme, which the main
+  process controls through nativeTheme (system / light / dark in Settings).
+
+  These are the original theme. Any other theme sets some of these variables on <html>
+  (shared/themes.ts → themeVars) and leaves the rest to the light or dark set below.
+
+  The window is a soft sky gradient. Everything sits on it as frosted glass:
+  `glass` for cards, `tile` for rows inside a card, `bubble` for the assistant's replies.
+*/
+:root {
+  --sky: radial-gradient(130% 90% at 50% 30%, #e3ebf8 0%, #b3c7e8 42%, #93a8c8 74%, #8b95a6 100%);
+  --glass: rgb(255 255 255 / 0.5);
+  --tile: rgb(255 255 255 / 0.55);
+  --bubble: rgb(255 255 255 / 0.94);
+  --surface: #f3f6fb; /* solid: dialogs and menus */
+  --raised: #ffffff; /* solid: inputs */
+  --ink: #131a24;
+  --muted: #566378;
+  --line: rgb(19 26 36 / 0.12);
+  --accent: #1f4fd1; /* links and focus */
+  --fire: #f2622a; /* the brand orange: something needs the user */
+  --fire-ink: #ffffff;
+  --ok: #14724c;
+  --bad: #b3261e;
+  --shadow: 0 8px 30px rgb(40 60 100 / 0.12);
+  /* Weather: one colour per kind of sky, for the icons. */
+  --wx-sun: #dd8500;
+  --wx-moon: #5a57d6;
+  --wx-cloud: #66768e;
+  --wx-rain: #1c74dd;
+  --wx-snow: #1f9bbd;
+  --wx-storm: #7a48d8;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --sky: radial-gradient(130% 90% at 50% 30%, #2b3a59 0%, #18233b 45%, #0e1524 78%, #0a0e17 100%);
+    --glass: rgb(255 255 255 / 0.08);
+    --tile: rgb(255 255 255 / 0.07);
+    --bubble: rgb(255 255 255 / 0.14);
+    --surface: #161e2e;
+    --raised: #212b3e;
+    --ink: #eef2f8;
+    --muted: #9eabc0;
+    --line: rgb(255 255 255 / 0.14);
+    --accent: #a3bcff;
+    --fire: #ff7a45;
+    --fire-ink: #1b0a02;
+    --ok: #5fd0a0;
+    --bad: #ff8c84;
+    --shadow: 0 8px 30px rgb(0 0 0 / 0.3);
+    --wx-sun: #ffc24d;
+    --wx-moon: #aba8ff;
+    --wx-cloud: #a9b6ca;
+    --wx-rain: #6bb3ff;
+    --wx-snow: #8fe0f5;
+    --wx-storm: #c2a3ff;
+  }
+}
+
+@theme inline {
+  --color-glass: var(--glass);
+  --color-tile: var(--tile);
+  --color-bubble: var(--bubble);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-fire: var(--fire);
+  --color-fire-ink: var(--fire-ink);
+  --color-ok: var(--ok);
+  --color-bad: var(--bad);
+  --font-sans: 'Hanken Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
+  --shadow-card: var(--shadow);
+  --radius-card: 28px;
+  --radius-tile: 18px;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  /* The theme's own background, or the wallpaper when one is set (--backdrop, from theme.ts). */
+  background: var(--backdrop, var(--sky) fixed);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  letter-spacing: -0.005em;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  user-select: none;
+}
+
+/* Text people may want to copy stays selectable. */
+.selectable,
+.selectable * {
+  user-select: text;
+}
+
+.drag {
+  -webkit-app-region: drag;
+}
+.no-drag {
+  -webkit-app-region: no-drag;
+}
+
+@layer components {
+  /*
+    A glass card: the building block of the left column and of update cards.
+    No backdrop-filter here. Cards live in scrolling columns with only the sky gradient
+    behind them, where a blur changes nothing visible but has to be redrawn on every
+    scroll frame, which made the column flicker.
+  */
+  .card {
+    background: var(--glass);
+    border-radius: var(--radius-card);
+  }
+  /* Buttons are pills. `pill-dark` is the main action, `pill-fire` asks for a decision. */
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    border-radius: 999px;
+    padding: 0.5rem 1rem;
+    font-size: 14px;
+    font-weight: 550;
+    background: var(--tile);
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .pill:hover {
+    filter: brightness(0.96);
+  }
+  .pill:disabled {
+    opacity: 0.45;
+  }
+  .pill-dark {
+    background: var(--ink);
+    color: var(--surface);
+  }
+  .pill-fire {
+    background: var(--fire);
+    color: var(--fire-ink);
+    box-shadow: 0 6px 18px color-mix(in srgb, var(--fire) 35%, transparent);
+  }
+}
+
+@layer base {
+  /* Anything that can be clicked shows the hand. */
+  button:not(:disabled),
+  a[href],
+  [role='button'],
+  [role='tab'],
+  [role='option'],
+  [role='checkbox'],
+  label:has(input),
+  input[type='checkbox'],
+  select,
+  summary {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--line);
+    border-radius: 10px;
+    border: 3px solid transparent;
+    background-clip: content-box;
+  }
+}
+
+/* The assistant's replies: Markdown inside a bubble. */
+.reply {
+  font-size: 15.5px;
+  line-height: 1.5;
+  color: var(--ink);
+  max-width: 64ch;
+  --tw-prose-body: var(--ink);
+  --tw-prose-headings: var(--ink);
+  --tw-prose-bold: var(--ink);
+  --tw-prose-links: var(--accent);
+  --tw-prose-bullets: var(--muted);
+  --tw-prose-counters: var(--muted);
+  --tw-prose-hr: var(--line);
+  --tw-prose-quotes: var(--ink);
+  --tw-prose-quote-borders: var(--line);
+  --tw-prose-code: var(--ink);
+  --tw-prose-pre-bg: var(--tile);
+  --tw-prose-pre-code: var(--ink);
+  --tw-prose-th-borders: var(--line);
+  --tw-prose-td-borders: var(--line);
+}
+.reply :where(h1, h2, h3) {
+  font-size: 1em;
+  font-weight: 650;
+  margin-top: 1.3em;
+  margin-bottom: 0.4em;
+}
+.reply :where(table) {
+  font-size: 13.5px;
+}
+.reply :where(code)::before,
+.reply :where(code)::after {
+  content: none;
+}
+/* A checklist shows its boxes, not bullets as well. */
+.reply :where(ul.contains-task-list) {
+  list-style: none;
+  padding-left: 0.3em;
+}
+.reply > :first-child {
+  margin-top: 0;
+}
+.reply > :last-child {
+  margin-bottom: 0;
+}
+
+@keyframes pulse-dot {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+.working-dot {
+  animation: pulse-dot 1.2s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .working-dot {
+    animation: none;
+  }
+}
+
+/* The story reader slides in from the right edge of the window, and back out. */
+@keyframes reader-in {
+  from {
+    transform: translateX(105%);
+  }
+}
+@keyframes reader-out {
+  to {
+    transform: translateX(105%);
+  }
+}
+.reader {
+  animation: reader-in 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.reader[data-closing] {
+  animation: reader-out 0.2s cubic-bezier(0.55, 0, 1, 0.45) forwards;
+}
+/*
+  The messages and the message box under the reader are frosted glass (backdrop-filter).
+  Left in place they are redrawn on every scroll frame of the story above them, which made
+  the reader flicker. Once the reader covers them they are taken out of drawing, and come
+  back the moment it starts to slide away.
+*/
+main:has([data-reader-settled]) [data-under-reader] {
+  visibility: hidden;
+}
+/* The story scrolls as a layer of its own, clipped to itself, on a solid background. */
+.reader {
+  isolation: isolate;
+}
+.reader-scroll {
+  contain: paint;
+  will-change: scroll-position;
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Near-instant rather than off, so the end of the animation still closes the reader. */
+  .reader,
+  .reader[data-closing] {
+    animation-duration: 1ms;
+  }
+}
+
+/*
+  A shopping item that has been bought: struck through and muted across the whole row or card,
+  including the name, quantity, shop and price, which are buttons of their own (a line-through
+  on a parent does not reach into them). In the components layer, so hover colours still apply.
+*/
+@layer components {
+  .bought {
+    color: var(--color-muted);
+  }
+  .bought :is(td, button, span):not([role='checkbox']) {
+    text-decoration-line: line-through;
+  }
+}
+
+/*
+  The landing screen (components/Landing.tsx) covers the window with the same background the
+  window has, and fades in once. Each tile is a container, so what is inside can size itself
+  to the tile and leave out its last part (`landing-extra`) when the window is short.
+*/
+@keyframes landing-in {
+  from {
+    opacity: 0;
+  }
+}
+.landing {
+  background: var(--backdrop, var(--sky) fixed);
+  animation: landing-in 0.45s ease-out;
+}
+.landing-tile {
+  container-type: size;
+  overflow: hidden;
+  padding: 1.75rem;
+}
+.landing-news {
+  padding: 0;
+}
+/* The radio's tile is the narrowest, so it keeps more of its width for the player. */
+.landing-radio {
+  padding: 1.25rem;
+}
+.landing-month {
+  width: 15.5rem;
+  max-width: 100%;
+}
+
+/*
+  The tiles are arranged by the user (components/LandingGrid.tsx). Each is placed by its own
+  left, top, width and height, which glide when a tile is moved but not while a divider is
+  being dragged.
+*/
+.landing-cell {
+  transition:
+    left 0.25s ease,
+    top 0.25s ease,
+    width 0.25s ease,
+    height 0.25s ease,
+    opacity 0.15s;
+}
+.landing-grid[data-resizing] .landing-cell {
+  transition: none;
+}
+.landing-cell[data-dragging] {
+  opacity: 0.4;
+}
+/* The grip a tile is moved by, in its corner, shown while the pointer is on the tile. */
+.landing-grip {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 50%;
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  cursor: grab;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.landing-cell:hover .landing-grip,
+.landing-grip:focus-visible {
+  opacity: 0.85;
+}
+.landing-grip:hover {
+  opacity: 1;
+}
+/* Where the tile being dragged would land: a line on that side of a tile, or between rows. */
+.landing-cell[data-drop]::after,
+.landing-newrow[data-drop]::after {
+  content: '';
+  position: absolute;
+  border-radius: 4px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.landing-cell[data-drop]::after {
+  top: 0;
+  bottom: 0;
+  width: 4px;
+}
+.landing-cell[data-drop='before']::after {
+  left: -10px;
+}
+.landing-cell[data-drop='after']::after {
+  right: -10px;
+}
+.landing-newrow {
+  z-index: 3;
+  height: 36px;
+  margin-top: -10px;
+}
+.landing-newrow[data-drop]::after {
+  inset: 16px 0 auto;
+  height: 4px;
+}
+/* The gaps between tiles are dividers: a small bar shows where one can be dragged. */
+.landing-divider {
+  z-index: 1;
+  touch-action: none;
+  outline: none;
+}
+.landing-divider::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 4px;
+  height: min(44px, 60%);
+  border-radius: 4px;
+  background: var(--ink);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.landing-divider[aria-orientation='horizontal']::after {
+  width: min(44px, 60%);
+  height: 4px;
+}
+.landing-divider:hover::after,
+.landing-divider:active::after {
+  opacity: 0.45;
+}
+.landing-divider:focus-visible::after {
+  opacity: 0.8;
+}
+.landing-day {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+/* A short window: tighter tiles, a smaller month and only the next two events. */
+@media (max-height: 700px) {
+  .landing-tile:not(.landing-news) {
+    padding: 1.1rem 1.4rem;
+  }
+  .landing-month {
+    width: 12.5rem;
+    font-size: 12.5px;
+  }
+  .landing-month > div {
+    margin-top: 0.35rem;
+  }
+  .landing-day {
+    width: 1.3rem;
+    height: 1.3rem;
+  }
+  .landing-events li:nth-child(n + 3) {
+    display: none;
+  }
+}
+@container (max-height: 300px) {
+  .landing-extra {
+    display: none;
+  }
+}
+/* The time here: the one large thing on the screen. */
+.landing-time {
+  font-size: clamp(54px, min(31cqw, 44cqh), 190px);
+  font-weight: 250;
+  line-height: 0.95;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.landing-period {
+  margin-left: 0.3em;
+  font-size: 0.22em;
+  font-weight: 450;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+
+/* Headlines: one story at a time, each fading into the next. */
+.landing-slide {
+  opacity: 0;
+  transition: opacity 0.9s ease;
+}
+.landing-slide[data-active] {
+  opacity: 1;
+}
+.landing-headline {
+  font-size: clamp(20px, 4.4cqw, 36px);
+  font-weight: 600;
+  line-height: 1.14;
+  letter-spacing: -0.02em;
+  max-width: 28ch;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  text-wrap: balance;
+}
+/* Over a picture the words are white on a shade of their own, whatever the theme. */
+.landing-slide[data-pictured] .landing-slide-text {
+  color: #fff;
+  background: linear-gradient(to top, rgb(0 0 0 / 0.82) 30%, rgb(0 0 0 / 0.5) 70%, transparent);
+}
+.landing-news:has(.landing-slide[data-active][data-pictured]) .landing-slide-nav {
+  color: #fff;
+}
+.landing-bar {
+  background: color-mix(in srgb, currentColor 28%, transparent);
+}
+@keyframes landing-bar {
+  from {
+    transform: scaleX(0);
+  }
+}
+.landing-bar-fill {
+  background: currentColor;
+  transform-origin: left;
+  animation: landing-bar linear forwards;
+}
+.landing-news:is(:hover, :focus-within) .landing-bar-fill {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .landing {
+    animation: none;
+  }
+  .landing-cell {
+    transition: none;
+  }
+  .landing-slide {
+    transition: none;
+  }
+}

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>FireAI</title>
+    <meta name="color-scheme" content="light dark" />
+    <!-- The window loads only its own bundled code. All network access happens in the main process.
+         wallpaper: is the app's own scheme for pictures in its wallpapers folder (main/wallpapers.ts);
+         radio: is its scheme for a station's sound and logo, fetched by the main process (main/radio.ts). -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: wallpaper: attachment: radio:; media-src radio:; font-src 'self'"
+    />
+  </head>
+
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

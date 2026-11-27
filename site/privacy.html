@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Privacy policy · FireAI</title>
+    <meta
+      name="description"
+      content="How FireAI handles your data, including data from your Google account."
+    />
+    <link rel="icon" href="flame.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="site.css" />
+  </head>
+  <body>
+    <header class="wrap top">
+      <a class="brand" href="index.html"><img src="flame.svg" alt="" />FireAI</a>
+      <nav aria-label="Pages">
+        <a href="index.html">Home</a>
+        <a href="privacy.html" aria-current="page">Privacy</a>
+        <a href="terms.html">Terms</a>
+      </nav>
+    </header>
+    <main class="wrap narrow">
+      <article class="doc">
+        <h1>Privacy policy</h1>
+        <p class="dated">Effective 27 November 2026</p>
+
+        <p>
+          FireAI is a desktop application published by {{OPERATOR_NAME}} ("we", "us"). This policy
+          explains what data the app handles, where it goes and the choices you have.
+        </p>
+        <p class="note">
+          In short: FireAI runs on your computer and stores your data there. We operate no servers
+          that receive it, and we do not collect, sell or share your personal information. Data
+          leaves your computer only to reach the services you connect and the AI provider you
+          choose.
+        </p>
+
+        <h2>1. Data we collect</h2>
+        <p>
+          None. FireAI has no user accounts, no analytics, no advertising and no telemetry. We do
+          not receive your chats, your files, your keys, or anything from the accounts you connect.
+        </p>
+
+        <h2>2. Data the app stores on your computer</h2>
+        <ul>
+          <li>Your settings, chats, projects, tickets, reminders, bookmarks and lists.</li>
+          <li>
+            Update cards made from new mail, GitHub activity and calendar events, and copies of
+            files you add to a project's knowledge base, with a search index of them made on your
+            computer.
+          </li>
+          <li>
+            API keys and account sign-ins, encrypted with your operating system's keychain. They are
+            sent only to the service they belong to.
+          </li>
+        </ul>
+        <p>
+          All of this lives in the app's data folder on your computer. Removing the app's data
+          folder deletes it.
+        </p>
+
+        <h2>3. Services your data is sent to</h2>
+        <p>
+          FireAI connects directly from your computer to the services below, and only to those you
+          set up or use. Each handles data under its own terms and privacy policy.
+        </p>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Service</th>
+                <th>What is sent</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>
+                  The AI provider you choose: Anthropic, OpenAI, Google (Gemini) or DeepSeek, or
+                  Ollama on your own machine
+                </td>
+                <td>
+                  Your messages, files you attach, and the content the assistant reads in order to
+                  answer you, which can include email, calendar events, files and code from the
+                  accounts you connected. With Ollama this stays on your machine.
+                </td>
+              </tr>
+              <tr>
+                <td>Google (Gmail, Calendar, Drive)</td>
+                <td>Requests to read and change your own data, as described in section 4.</td>
+              </tr>
+              <tr>
+                <td>GitHub, Trello</td>
+                <td>Requests to read and change your own repositories, issues and boards.</td>
+              </tr>
+              <tr>
+                <td>Web search (Tavily) and pages you ask it to read</td>
+                <td>Your search queries and the addresses of pages to fetch.</td>
+              </tr>
+              <tr>
+                <td>Weather (Open-Meteo)</td>
+                <td>The places you saved, to get their forecast.</td>
+              </tr>
+              <tr>
+                <td>News feeds, radio directories and radio stations</td>
+                <td>
+                  Ordinary web requests for headlines, station lists and audio streams, which show
+                  those services your IP address.
+                </td>
+              </tr>
+              <tr>
+                <td>Your own mail server (SMTP), if you set one up</td>
+                <td>Reminder emails you asked for.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2>4. Google user data</h2>
+        <p>
+          If you connect a Google account, you sign in with Google in your browser and grant FireAI
+          access. The sign-in is stored encrypted on your computer and nowhere else.
+        </p>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Access requested</th>
+                <th>What FireAI uses it for</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Your email address</td>
+                <td>To show which account is connected and to recognise mail you sent.</td>
+              </tr>
+              <tr>
+                <td>Gmail: read, compose and send</td>
+                <td>
+                  To check for new mail and show it as update cards, to search and read messages
+                  when you ask, and to draft and send email that you have approved.
+                </td>
+              </tr>
+              <tr>
+                <td>Google Calendar: events</td>
+                <td>To show your day and to create or change events that you have approved.</td>
+              </tr>
+              <tr>
+                <td>Google Drive: files</td>
+                <td>
+                  To search and read files when you ask, and to create, edit or delete files that
+                  you have approved, including saving attachments to Drive.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <ul>
+          <li>
+            <strong>Storage.</strong> Google data is read by the app on your computer. Summaries and
+            update cards made from it are stored locally. We never receive it.
+          </li>
+          <li>
+            <strong>Sharing.</strong> Google data is sent to one place only: the AI provider you
+            chose, when that is needed to do what you asked (for example, summarising an email or
+            preparing a reply), or to prepare groundwork on a new email if you have left that
+            feature on. It is not sold, not used for advertising, and not shared with anyone else.
+          </li>
+          <li>
+            <strong>No human reads it.</strong> We have no access to your Google data, so nobody at
+            FireAI can read it.
+          </li>
+          <li>
+            <strong>Model training.</strong> FireAI does not use Google data to develop, improve or
+            train generalised AI or machine-learning models. What your AI provider does with the
+            content it receives is governed by your agreement with that provider.
+          </li>
+        </ul>
+        <p>
+          FireAI's use and transfer of information received from Google APIs to any other app will
+          adhere to the
+          <a href="https://developers.google.com/terms/api-services-user-data-policy"
+            >Google API Services User Data Policy</a
+          >, including the Limited Use requirements.
+        </p>
+        <p>
+          You can disconnect Google at any time in Settings, which deletes the sign-in from your
+          computer and asks Google to revoke it. You can also remove FireAI's access at
+          <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.
+        </p>
+
+        <h2>5. Your choices</h2>
+        <ul>
+          <li>Connect only the accounts you want; the app works without any of them.</li>
+          <li>Choose a local model with Ollama to keep everything on your machine.</li>
+          <li>Turn off background checks and the assistant's unattended groundwork in Settings.</li>
+          <li>Delete chats, cards and files in the app, or remove the app's data folder.</li>
+        </ul>
+
+        <h2>6. Security</h2>
+        <p>
+          Keys and sign-ins are encrypted with the operating system's keychain. Connections to the
+          services above use HTTPS wherever the service offers it. Because your data is stored on
+          your computer, its security also depends on how that computer is protected.
+        </p>
+
+        <h2>7. Children</h2>
+        <p>
+          FireAI is not directed at children under 13, and we do not knowingly collect their data.
+        </p>
+
+        <h2>8. Changes to this policy</h2>
+        <p>
+          If this policy changes, the new version will be published on this page with a new
+          effective date.
+        </p>
+
+        <h2>9. Contact</h2>
+        <p>
+          Questions about this policy:
+          <a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a>.
+        </p>
+      </article>
+    </main>
+    <footer class="wrap foot">
+      <span>© 2026 {{OPERATOR_NAME}}</span>
+      <a href="privacy.html">Privacy policy</a>
+      <a href="terms.html">Terms of service</a>
+      <a href="mailto:{{CONTACT_EMAIL}}">Contact</a>
+    </footer>
+  </body>
+</html>
