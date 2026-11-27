@@ -1,6 +1,6 @@
 {
   "name": "fireai",
-  "version": "1.0.0",
+  "version": "0.1.0",
   "description": "FireAI: a personal AI assistant for the desktop",
   "main": "./out/main/index.js",
   "scripts": {
