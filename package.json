@@ -22,6 +22,7 @@
     "build:extension:fire-ai-bookmarker": "vite build --config extensions/fire-ai-bookmarker/vite.config.mts",
     "build:extensions": "npm run build:extension:fire-ai-bookmarker",
     "icons": "electron scripts/build-icons.mjs",
+    "release": "node scripts/release.mjs",
     "test:perf": "electron-vite build --outDir out-test && playwright test"
   },
   "dependencies": {
