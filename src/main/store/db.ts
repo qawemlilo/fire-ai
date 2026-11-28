@@ -107,6 +107,17 @@ function open(): DatabaseSync {
       created_at INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS bookmarks_url ON bookmarks (url);
+    -- What each followed Chrome profile held when it was last looked at, and the bookmark here
+    -- that each of its entries became. The next look is compared with this.
+    CREATE TABLE IF NOT EXISTS chrome_nodes (
+      profile TEXT NOT NULL,        -- the profile's folder in Chrome's data, e.g. Default
+      guid TEXT NOT NULL,           -- Chrome's own id for the entry, the same on every device
+      parent TEXT,                  -- the guid of the folder it is in; null on the bookmarks bar
+      title TEXT NOT NULL,
+      url TEXT,                     -- links only
+      bookmark_id TEXT,             -- null if it was not a web page; may name one since deleted
+      PRIMARY KEY (profile, guid)
+    );
     -- Stories opened in the reader, kept so they open again without the network.
     CREATE TABLE IF NOT EXISTS articles (
       url TEXT PRIMARY KEY,
@@ -2204,6 +2215,229 @@ export function importBookmarks(
   }
   if (result.added > 0 || result.folders > 0) {
     record('bookmark.imported', `Imported ${result.added} bookmarks from ${from}`, result)
+  }
+  return result
+}
+
+/** One bookmark or folder as a Chrome profile holds it now. */
+export interface ChromeEntry {
+  /** Chrome's own id for it, which it keeps when renamed or moved, on every device. */
+  guid: string
+  /** The folder it is in, by guid. Null for what is on the bookmarks bar: the top level here. */
+  parent: string | null
+  folder: boolean
+  title: string
+  url?: string
+  createdAt?: number
+}
+
+export interface ChromeSync {
+  added: number
+  changed: number
+  removed: number
+}
+
+interface ChromeLink {
+  parent: string | null
+  title: string
+  url: string | null
+  bookmarkId: string | null
+}
+
+/**
+ * Brings the bookmarks here up to date with a Chrome profile, given everything the profile
+ * holds now, folders before what is in them. Only what changed in Chrome since the last look
+ * is carried over: a page added there is added here, one renamed, moved or removed there is
+ * renamed, moved or removed here. What the user did here is left alone: a bookmark deleted
+ * here does not come back, and one of the app's own is never touched. The first look at a
+ * profile is an import: what is already here in the same folder is taken as the same bookmark.
+ */
+export function syncChromeBookmarks(profile: string, entries: ChromeEntry[]): ChromeSync {
+  const db = open()
+  const result: ChromeSync = { added: 0, changed: 0, removed: 0 }
+  const known = new Map<string, ChromeLink>()
+  const rows = db
+    .prepare('SELECT guid, parent, title, url, bookmark_id FROM chrome_nodes WHERE profile = ?')
+    .all(profile) as unknown as (Omit<ChromeLink, 'bookmarkId'> & {
+    guid: string
+    bookmark_id: string | null
+  })[]
+  for (const r of rows) known.set(r.guid, { ...r, bookmarkId: r.bookmark_id })
+  // A profile that suddenly holds no pages has more likely been signed out or reset than
+  // emptied by hand, so nothing is removed here on its account.
+  if (known.size > 0 && !entries.some((e) => !e.folder)) return result
+
+  const byGuid = new Map(entries.map((e) => [e.guid, e]))
+  const remember = db.prepare(
+    `INSERT OR REPLACE INTO chrome_nodes (profile, guid, parent, title, url, bookmark_id)
+     VALUES (?, ?, ?, ?, ?, ?)`
+  )
+  const note = (e: ChromeEntry, bookmarkId: string | null): void => {
+    remember.run(profile, e.guid, e.parent, e.title, e.url ?? null, bookmarkId)
+    known.set(e.guid, { parent: e.parent, title: e.title, url: e.url ?? null, bookmarkId })
+  }
+  const insert = db.prepare(
+    `INSERT INTO bookmarks (id, parent_id, kind, title, url, position, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`
+  )
+  const find = db.prepare('SELECT id, parent_id, kind, title FROM bookmarks WHERE id = ?')
+  type Found = { id: string; parent_id: string | null; kind: string; title: string }
+  const here = (id: string | null): Found | undefined =>
+    id ? (find.get(id) as Found | undefined) : undefined
+  const folderNamed = db.prepare(
+    "SELECT id FROM bookmarks WHERE kind = 'folder' AND parent_id IS ? AND title = ?"
+  )
+  const linkAt = db.prepare(
+    "SELECT id FROM bookmarks WHERE kind = 'link' AND parent_id IS ? AND url = ?"
+  )
+  let position = nextBookmarkPosition()
+  const now = Date.now()
+  const stamp = (at?: number): number => (at && at > 0 && at <= now ? Math.round(at) : now)
+  const folderName = (e: ChromeEntry): string => e.title.trim().slice(0, 120) || 'Untitled folder'
+  const address = (e: ChromeEntry): string | undefined =>
+    e.url && /^https?:\/\//i.test(e.url) ? bookmarkUrl(e.url) : undefined
+  const added: string[] = []
+  const removed: string[] = []
+
+  /**
+   * The folder here that stands for one of Chrome's. A folder deleted here is made again only
+   * when something new in Chrome has to go into it.
+   */
+  const folderFor = (guid: string | null, depth = 0): string | null => {
+    const e = guid === null ? undefined : byGuid.get(guid)
+    if (!e || depth > 40) return null
+    const linked = known.get(e.guid)?.bookmarkId ?? null
+    if (here(linked)?.kind === 'folder') return linked
+    const parent = folderFor(e.parent, depth + 1)
+    const name = folderName(e)
+    let id = (folderNamed.get(parent, name) as { id: string } | undefined)?.id
+    if (!id) {
+      id = randomUUID()
+      insert.run(id, parent, 'folder', name, null, position++, stamp(e.createdAt))
+      result.changed++
+    }
+    note(e, id)
+    return id
+  }
+
+  /** Whether a folder here is another one, or somewhere inside it. */
+  const within = (folder: string | null, ancestor: string): boolean => {
+    for (let at = folder, hops = 0; at && hops < 100; at = here(at)?.parent_id ?? null, hops++) {
+      if (at === ancestor) return true
+    }
+    return false
+  }
+
+  db.exec('BEGIN')
+  try {
+    for (const e of entries) {
+      const was = known.get(e.guid)
+      if (!was) {
+        if (e.folder) {
+          folderFor(e.guid)
+          continue
+        }
+        const url = address(e)
+        if (!url) {
+          note(e, null)
+          continue
+        }
+        const parent = folderFor(e.parent)
+        let id = (linkAt.get(parent, url) as { id: string } | undefined)?.id
+        if (!id) {
+          id = randomUUID()
+          const title = e.title.trim().slice(0, 300) || new URL(url).hostname
+          insert.run(id, parent, 'link', title, url, position++, stamp(e.createdAt))
+          added.push(title)
+        }
+        note(e, id)
+        continue
+      }
+      const renamed = e.title !== was.title
+      const readdressed = (e.url ?? null) !== was.url
+      const moved = e.parent !== was.parent
+      if (!renamed && !readdressed && !moved) continue
+      const target = here(was.bookmarkId)
+      if (target && (target.kind === 'folder') === e.folder) {
+        let changed = false
+        const title = e.folder ? folderName(e) : e.title.trim().slice(0, 300)
+        if (renamed && title && title !== target.title) {
+          db.prepare('UPDATE bookmarks SET title = ? WHERE id = ?').run(title, target.id)
+          changed = true
+        }
+        const url = address(e)
+        if (readdressed && url && !e.folder) {
+          db.prepare('UPDATE bookmarks SET url = ? WHERE id = ?').run(url, target.id)
+          changed = true
+        }
+        if (moved) {
+          const parent = folderFor(e.parent)
+          // A folder rearranged here may no longer be able to go where Chrome put its own.
+          if (parent !== target.parent_id && !within(parent, target.id)) {
+            db.prepare('UPDATE bookmarks SET parent_id = ? WHERE id = ?').run(parent, target.id)
+            changed = true
+          }
+        }
+        if (changed) result.changed++
+      }
+      note(e, was.bookmarkId)
+    }
+
+    // What Chrome no longer has. A bookmark that another of Chrome's entries now stands for
+    // stays, and so does a folder that still holds something.
+    const gone = [...known].filter(([guid]) => !byGuid.has(guid))
+    const inUse = new Set(
+      [...known].filter(([guid]) => byGuid.has(guid)).map(([, link]) => link.bookmarkId)
+    )
+    const drop = db.prepare('DELETE FROM bookmarks WHERE id = ?')
+    const children = db.prepare('SELECT 1 FROM bookmarks WHERE parent_id = ? LIMIT 1')
+    const folders: Found[] = []
+    for (const [, link] of gone) {
+      const target = here(link.bookmarkId)
+      if (!target || inUse.has(target.id)) continue
+      if (target.kind === 'folder') folders.push(target)
+      else {
+        drop.run(target.id)
+        removed.push(target.title)
+      }
+    }
+    // Innermost first, so a folder emptied by the one inside it going can go too.
+    for (let left = folders, again = true; again;) {
+      again = false
+      left = left.filter((f) => {
+        if (children.get(f.id)) return true
+        drop.run(f.id)
+        removed.push(f.title)
+        again = true
+        return false
+      })
+    }
+    const forget = db.prepare('DELETE FROM chrome_nodes WHERE profile = ? AND guid = ?')
+    for (const [guid] of gone) forget.run(profile, guid)
+    db.exec('COMMIT')
+  } catch (err) {
+    db.exec('ROLLBACK')
+    throw err
+  }
+  result.added = added.length
+  result.removed = removed.length
+  if (result.added > 0) {
+    record(
+      'bookmark.imported',
+      result.added === 1
+        ? `Bookmarked "${added[0]}", from Chrome`
+        : `Brought in ${result.added} bookmarks from Chrome`,
+      { profile, added: added.slice(0, 50) }
+    )
+  }
+  if (result.removed > 0) {
+    record(
+      'bookmark.removed',
+      result.removed === 1
+        ? `Removed the bookmark "${removed[0]}", as in Chrome`
+        : `Removed ${result.removed} bookmarks that were removed in Chrome`,
+      { profile, removed: removed.slice(0, 50) }
+    )
   }
   return result
 }

@@ -42,6 +42,7 @@ const defaults: Settings = {
   mutedOrigins: [],
   senderNames: {},
   fileOpeners: {},
+  chromeFollow: [],
   // Fahrenheit where it is the everyday unit; Celsius everywhere else.
   weatherUnit: /-(US|BS|KY|LR|PW|FM|MH)\b/.test(Intl.DateTimeFormat().resolvedOptions().locale)
     ? 'fahrenheit'

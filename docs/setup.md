@@ -144,6 +144,19 @@ FireAI has to be open for a save to arrive. After changing the extension's code,
 click the reload arrow on its card in `chrome://extensions`. **Make a new code** in Settings cuts
 off an extension holding the old one; **Turn off** stops the app listening altogether.
 
+### Following Chrome's bookmarks
+
+Pages bookmarked in Chrome itself, including on your phone or another computer, can be brought
+in without the extension. In **Settings › Chrome**, under **Follow Chrome's bookmarks**, tick the
+Chrome profile to follow. Its bookmarks are brought in straight away, and from then on what you
+add, rename, move or remove in Chrome is added, renamed, moved or removed in FireAI within a few
+seconds, or at the next launch if FireAI was closed.
+
+A bookmark made on another device arrives once Chrome on this computer has synced it, so Chrome
+here must be signed in to the same Google account with bookmark sync on, and must have been
+opened since. Nothing is changed in Chrome. Bookmarks made in FireAI are never touched, and one
+you delete in FireAI does not come back.
+
 ## 9. Projects
 
 Click **+** on the Projects card in the left column and give the project a title, the only thing

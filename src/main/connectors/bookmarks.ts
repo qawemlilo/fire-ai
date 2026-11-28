@@ -13,14 +13,22 @@ import {
   removeBookmark,
   removeBookmarkUrl,
   updateBookmark,
+  type ChromeEntry,
   type ImportedBookmark
 } from '../store/db'
 
 // Bookmarks live inside the app. Chrome's are copied in by reading the file each Chrome profile
-// keeps them in, which is plain JSON; nothing is changed on Chrome's side.
+// keeps them in, which is plain JSON; nothing is changed on Chrome's side. src/main/chromeWatch.ts
+// reads the same files again whenever Chrome rewrites them.
+
+/**
+ * The files a profile keeps its bookmarks in: those of the computer, and those of the Google
+ * account when Chrome is signed in without syncing everything. A profile may have either or both.
+ */
+export const CHROME_FILES = ['Bookmarks', 'AccountBookmarks']
 
 /** Where Chrome keeps its profiles on this kind of computer. */
-function chromeDir(): string {
+export function chromeDir(): string {
   if (process.platform === 'darwin') {
     return join(app.getPath('home'), 'Library', 'Application Support', 'Google', 'Chrome')
   }
@@ -33,6 +41,10 @@ function chromeDir(): string {
 
 interface ChromeNode {
   type?: string
+  /** The same on every device the bookmark is synced to, and kept when it is renamed or moved. */
+  guid?: string
+  /** A number within this profile only. */
+  id?: string
   name?: string
   url?: string
   /** Microseconds since the start of 1601, as a string. */
@@ -40,9 +52,27 @@ interface ChromeNode {
   children?: ChromeNode[]
 }
 
+type ChromeRoots = { bookmark_bar?: ChromeNode; other?: ChromeNode; synced?: ChromeNode }
+
 interface ChromeFile {
-  roots?: { bookmark_bar?: ChromeNode; other?: ChromeNode; synced?: ChromeNode }
+  roots?: ChromeRoots
 }
+
+/** What each of a profile's bookmark files holds. Fails if none of them can be read. */
+async function chromeRoots(profile: string): Promise<ChromeRoots[]> {
+  const read = await Promise.all(
+    CHROME_FILES.map((name) =>
+      readFile(join(chromeDir(), profile, name), 'utf8')
+        .then((text) => (JSON.parse(text) as ChromeFile).roots ?? {})
+        .catch(() => undefined)
+    )
+  )
+  const found = read.filter((r) => r !== undefined)
+  if (found.length === 0) throw new Error('Chrome’s bookmarks could not be read.')
+  return found
+}
+
+const isFolder = (node: ChromeNode): boolean => node.type === 'folder' || Boolean(node.children)
 
 /** Milliseconds between the start of 1601, where Chrome counts from, and 1970. */
 const CHROME_EPOCH = 11_644_473_600_000
@@ -50,7 +80,7 @@ const CHROME_EPOCH = 11_644_473_600_000
 function convert(node: ChromeNode): ImportedBookmark {
   const micros = Number(node.date_added)
   const createdAt = micros > 0 ? micros / 1000 - CHROME_EPOCH : undefined
-  return node.type === 'folder' || node.children
+  return isFolder(node)
     ? { title: node.name ?? '', createdAt, children: (node.children ?? []).map(convert) }
     : { title: node.name ?? '', url: node.url, createdAt }
 }
@@ -63,20 +93,62 @@ const pages = (nodes: ImportedBookmark[]): number =>
  * bar at the top level, and its two other places as folders of their own.
  */
 async function chromeBookmarks(profile: string): Promise<ImportedBookmark[]> {
-  const file = JSON.parse(
-    await readFile(join(chromeDir(), profile, 'Bookmarks'), 'utf8')
-  ) as ChromeFile
-  const children = (node?: ChromeNode): ImportedBookmark[] => (node?.children ?? []).map(convert)
-  const other = children(file.roots?.other)
-  const mobile = children(file.roots?.synced)
+  const roots = await chromeRoots(profile)
+  const children = (place: keyof ChromeRoots): ImportedBookmark[] =>
+    roots.flatMap((r) => (r[place]?.children ?? []).map(convert))
+  const other = children('other')
+  const mobile = children('synced')
   return [
-    ...children(file.roots?.bookmark_bar),
-    ...(other.length > 0 ? [{ title: 'Other bookmarks', children: other }] : []),
-    ...(mobile.length > 0 ? [{ title: 'Mobile bookmarks', children: mobile }] : [])
+    ...children('bookmark_bar'),
+    ...(other.length > 0 ? [{ title: OTHER, children: other }] : []),
+    ...(mobile.length > 0 ? [{ title: MOBILE, children: mobile }] : [])
   ]
 }
 
-const isProfile = (dir: string): boolean => dir === 'Default' || /^Profile \d+$/.test(dir)
+const OTHER = 'Other bookmarks'
+const MOBILE = 'Mobile bookmarks'
+
+/**
+ * Everything a profile has bookmarked, one entry each, folders before what is in them, laid
+ * out as chromeBookmarks lays it out. This is what following a profile compares from one look
+ * to the next.
+ */
+export async function chromeEntries(profile: string): Promise<ChromeEntry[]> {
+  const entries: ChromeEntry[] = []
+  const seen = new Set<string>()
+  const walk = (nodes: ChromeNode[], parent: string | null, depth: number): void => {
+    for (const node of nodes) {
+      const guid = node.guid ?? (node.id ? `id:${node.id}` : undefined)
+      if (!guid || seen.has(guid) || depth > 40) continue
+      seen.add(guid)
+      const micros = Number(node.date_added)
+      const createdAt = micros > 0 ? micros / 1000 - CHROME_EPOCH : undefined
+      const folder = isFolder(node)
+      entries.push({ guid, parent, folder, title: node.name ?? '', url: node.url, createdAt })
+      if (folder) walk(node.children ?? [], guid, depth + 1)
+    }
+  }
+  for (const roots of await chromeRoots(profile)) {
+    walk(roots.bookmark_bar?.children ?? [], null, 0)
+    for (const [place, title] of [
+      ['other', OTHER],
+      ['synced', MOBILE]
+    ] as const) {
+      const nodes = roots[place]?.children ?? []
+      if (nodes.length === 0) continue
+      // Chrome's two other places are folders of their own here, made once something is in them.
+      const guid = `root:${place}`
+      if (!seen.has(guid)) {
+        seen.add(guid)
+        entries.push({ guid, parent: null, folder: true, title })
+      }
+      walk(nodes, guid, 1)
+    }
+  }
+  return entries
+}
+
+export const isProfile = (dir: string): boolean => dir === 'Default' || /^Profile \d+$/.test(dir)
 
 /** The Chrome profiles on this computer that have bookmarks, as Chrome names them. */
 export async function chromeProfiles(): Promise<ChromeProfile[]> {

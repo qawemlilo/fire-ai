@@ -107,7 +107,8 @@ import {
   shoppingChanged,
   todosChanged
 } from './feed'
-import { chromeProfiles, importChrome } from './connectors/bookmarks'
+import { chromeProfiles, importChrome, isProfile } from './connectors/bookmarks'
+import { followChrome } from './chromeWatch'
 import { allow, follow } from './connectors/files/access'
 import {
   addGrants,
@@ -257,6 +258,7 @@ export function registerIpc(): void {
   startMonitor()
   startReminders()
   void startExtension()
+  followChrome()
   void sweepAttachments()
   try {
     forgetTrelloSecrets()
@@ -315,8 +317,15 @@ export function registerIpc(): void {
       const dim = Math.round(Number(patch.wallpaperDim))
       patch.wallpaperDim = Number.isFinite(dim) ? Math.min(80, Math.max(0, dim)) : 30
     }
+    if ('chromeFollow' in patch) {
+      const profiles = Array.isArray(patch.chromeFollow) ? patch.chromeFollow : []
+      patch.chromeFollow = [
+        ...new Set(profiles.filter((p) => typeof p === 'string' && isProfile(p)))
+      ]
+    }
     updateSettings(patch)
     scheduleMonitor()
+    followChrome()
     return settingsView()
   })
   ipcMain.handle('settings:setSecret', async (_e, key: SecretKey, value: string) => {

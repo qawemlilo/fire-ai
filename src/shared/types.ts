@@ -70,6 +70,12 @@ export interface Settings {
    * no dot (`pdf`) to the full path of an app. An ending not listed opens as macOS would.
    */
   fileOpeners: Record<string, string>
+  /**
+   * The Chrome profiles whose bookmarks the app follows, by folder name (`Default`,
+   * `Profile 1`): what is added, renamed, moved or removed in one is carried over to the
+   * bookmarks here.
+   */
+  chromeFollow: string[]
 }
 
 /** Where update cards come from: one email sender, one repository or one recurring event. */

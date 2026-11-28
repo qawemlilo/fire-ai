@@ -28,6 +28,7 @@ import type {
 import { muteId } from '../../../shared/types'
 import { useApp, webSearchVia } from '../store'
 import Appearance from './Appearance'
+import ChromeFollowSettings from './ChromeFollowSettings'
 import ExtensionSettings from './ExtensionSettings'
 
 const PROVIDERS: { id: ProviderId; name: string }[] = [
@@ -953,6 +954,10 @@ export default function Settings(): React.JSX.Element {
 
               <Section tab="chrome" title="Save from Chrome">
                 <ExtensionSettings />
+              </Section>
+
+              <Section tab="chrome" title="Follow Chrome’s bookmarks">
+                <ChromeFollowSettings settings={settings} update={update} />
               </Section>
 
               <Section tab="social" title="X and Instagram">

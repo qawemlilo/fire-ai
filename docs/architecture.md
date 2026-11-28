@@ -49,6 +49,7 @@
 | `src/main/store/`                           | `settings.ts` (JSON), `secrets.ts` (encrypted), `db.ts` (SQLite)                                                                                                                          |
 | `src/main/extension.ts`                     | Takes pages and tickets sent from the Chrome extension: a server only this computer can reach, behind a pairing code                                                                      |
 | `src/shared/extension.ts`                   | What the app and the extension say to each other: the port and the shape of a save                                                                                                        |
+| `src/main/chromeWatch.ts`                   | Follows the bookmarks of the Chrome profiles chosen in Settings: reads Chrome's files when they change and carries the changes over                                                       |
 | `extensions/fire-ai-bookmarker/`            | The Chrome extension, with its own build (`npm run build:extensions`); not part of the packaged app                                                                                       |
 | `src/main/wallpapers.ts`                    | Wallpaper library, downloads, the user's own pictures, and the `wallpaper:` scheme that serves them                                                                                       |
 | `src/main/radio.ts`                         | Radio: the station directory, what is remembered (`radio.json`), the player's own window, and the `radio:` scheme that fetches a station's sound and logo                                 |
@@ -270,6 +271,34 @@ with the app, `src/shared/extension.ts`: the port and the types of what is sent.
   right-clicked, and no other), its own storage, the context menu, and the app's address.
 - The manifest is written by `extensions/fire-ai-bookmarker/vite.config.mts`, which reads the port from
   `src/shared/extension.ts` and the version from `package.json`.
+
+## Following Chrome's bookmarks
+
+Beside the extension, the app can follow Chrome's own bookmarks, which is how a page bookmarked
+on a phone or another computer arrives: Chrome's sync writes it into the profile's files on this
+computer, and the app reads them. Chrome has to be signed in with bookmark sync on, and to have
+been open since; the app never writes to Chrome's files.
+
+- **What is followed**: `Settings.chromeFollow`, a list of profile folders (`Default`,
+  `Profile 1`), ticked in Settings › Chrome (`ChromeFollowSettings.tsx`).
+- **Watching**: `src/main/chromeWatch.ts`. `followChrome()` runs at launch and after every
+  settings change. For each followed profile it checks `Bookmarks` and `AccountBookmarks` (the
+  second holds the Google account's bookmarks when Chrome is signed in without full sync) every
+  five seconds with `fs.watchFile`, because Chrome replaces the file on each save, and looks once
+  straight away to catch up on what changed while the app was closed.
+- **Reading**: `chromeEntries()` in `connectors/bookmarks.ts` flattens both files into
+  `ChromeEntry` rows, each with Chrome's `guid`, which is the same on every device and survives
+  renames and moves. The bookmarks bar is the top level; "Other bookmarks" and "Mobile bookmarks"
+  are folders. Import from Chrome reads the same two files.
+- **Carrying over**: `syncChromeBookmarks()` in `store/db.ts` compares the entries with the
+  `chrome_nodes` table, which holds what the profile had at the last look and the bookmark each
+  entry became. Only differences are applied: new in Chrome is added, renamed, re-addressed or
+  moved in Chrome is changed, gone from Chrome is removed. Because it is a comparison with the
+  last look and not with the app's bookmarks, what the user did in the app stands: a bookmark
+  deleted here does not come back, and one renamed or moved here stays so until Chrome changes
+  it. A folder removed in Chrome goes only if nothing is left in it. A profile that suddenly has
+  no pages at all (signed out, reset) removes nothing. The first look at a profile works like an
+  import: a page already here in the same folder is taken as the same bookmark.
 
 ## Shopping lists
 
