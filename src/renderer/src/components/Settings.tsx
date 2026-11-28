@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import {
+  Activity,
   Bell,
   GitBranch,
   Globe,
@@ -27,6 +28,7 @@ import type {
 } from '../../../shared/types'
 import { muteId } from '../../../shared/types'
 import { useApp, webSearchVia } from '../store'
+import ActivitySettings from './ActivitySettings'
 import Appearance from './Appearance'
 import ChromeFollowSettings from './ChromeFollowSettings'
 import ExtensionSettings from './ExtensionSettings'
@@ -324,7 +326,8 @@ const TABS = [
   { id: 'github', name: 'GitHub', icon: GitBranch },
   { id: 'web', name: 'Web search', icon: Globe },
   { id: 'chrome', name: 'Chrome', icon: Puzzle },
-  { id: 'social', name: 'Social', icon: Share2 }
+  { id: 'social', name: 'Social', icon: Share2 },
+  { id: 'activity', name: 'Activity', icon: Activity }
 ] as const
 
 type TabId = (typeof TABS)[number]['id']
@@ -965,6 +968,10 @@ export default function Settings(): React.JSX.Element {
                   Posts are written as draft cards in the chat for you to copy. Posting directly
                   from the app is planned but not built yet.
                 </p>
+              </Section>
+
+              <Section tab="activity" title="Activity">
+                <ActivitySettings settings={settings} update={update} />
               </Section>
             </div>
           </OpenTab.Provider>

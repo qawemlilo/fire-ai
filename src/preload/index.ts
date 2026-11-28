@@ -219,6 +219,7 @@ const api: Api = {
     setMode: call('radio:setMode'),
     onChanged: listen('radio:changed')
   },
+  activity: { viewing: call('activity:viewing'), years: call('activity:years') },
   openExternal: call('openExternal'),
   onNavigate: listen('app:navigate')
 }

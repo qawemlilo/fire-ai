@@ -8,6 +8,7 @@ import Settings from './components/Settings'
 import Sidebar from './components/Sidebar'
 import { useApp } from './store'
 import { applyAppearance } from './theme'
+import { reportActivity } from './activity'
 import RadioBar from './radio/RadioBar'
 import RadioScreen from './radio/RadioScreen'
 import { radio, useRadio } from './radio/store'
@@ -23,6 +24,9 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     void init()
   }, [init])
+
+  // What is on screen is noted, for the assistant to learn the user's habits from.
+  useEffect(() => (ready ? reportActivity() : undefined), [ready])
 
   // Colours and wallpaper follow the settings, from wherever they change.
   const settings = useApp((s) => s.settings)

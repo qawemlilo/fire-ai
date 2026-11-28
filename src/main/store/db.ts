@@ -1,11 +1,13 @@
 import { app } from 'electron'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'crypto'
+import { existsSync, mkdirSync, readdirSync } from 'fs'
 import { join } from 'path'
 import { DatabaseSync } from 'node:sqlite'
 import type { ModelMessage } from 'ai'
 import type { ExportedTicket } from '../../shared/extension'
 import type {
+  ActivityYear,
   Article,
   ArticleAbout,
   Bookmark,
@@ -140,6 +142,21 @@ function open(): DatabaseSync {
       data TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS history_at ON history (at);
+    -- How the app is used: one row per stretch of time spent on something (the app open, a
+    -- screen, a story, a radio station). Written by main/activity.ts; rows over 400 days old
+    -- are moved to a file for their year (archiveActivity below).
+    CREATE TABLE IF NOT EXISTS activity (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      at INTEGER NOT NULL,          -- when it started
+      ended_at INTEGER NOT NULL,    -- when it was last known to be going on
+      kind TEXT NOT NULL,           -- app | feature | article | station
+      subject TEXT NOT NULL,        -- what: the screen's name, the story's address, the station's id
+      label TEXT NOT NULL,          -- its name, as the user knows it
+      grp TEXT,                     -- the story's publisher, the station's country
+      seconds INTEGER NOT NULL,     -- time spent, not counting while the computer slept
+      data TEXT                     -- small extras as JSON, e.g. a station's genres
+    );
+    CREATE INDEX IF NOT EXISTS activity_kind_at ON activity (kind, at);
     CREATE TABLE IF NOT EXISTS projects (
       id TEXT PRIMARY KEY,
       title TEXT NOT NULL,
@@ -2537,4 +2554,293 @@ export function removeFileScript(id: string): boolean {
   open().prepare('DELETE FROM file_scripts WHERE id = ?').run(id)
   record('files.script_removed', `Deleted the file script "${script.name}"`, script)
   return true
+}
+
+// Activity: how the app is used. main/activity.ts decides what a row is; this only stores them.
+
+export type ActivityKind = 'app' | 'feature' | 'article' | 'station'
+
+export interface NewActivity {
+  kind: ActivityKind
+  subject: string
+  label: string
+  group?: string
+  data?: unknown
+}
+
+/** Starts a row for something that has just begun, and gives its id. */
+export function addActivity(a: NewActivity): number {
+  const now = Date.now()
+  const { lastInsertRowid } = open()
+    .prepare(
+      `INSERT INTO activity (at, ended_at, kind, subject, label, grp, seconds, data)
+       VALUES (?, ?, ?, ?, ?, ?, 0, ?)`
+    )
+    .run(
+      now,
+      now,
+      a.kind,
+      a.subject,
+      a.label,
+      a.group || null,
+      a.data === undefined ? null : JSON.stringify(a.data)
+    )
+  return Number(lastInsertRowid)
+}
+
+/** Sets how long a row has gone on for so far. */
+export function setActivityTime(id: number, seconds: number): void {
+  open()
+    .prepare('UPDATE activity SET seconds = ?, ended_at = ? WHERE id = ?')
+    .run(Math.round(seconds), Date.now(), id)
+}
+
+export function removeActivity(id: number): void {
+  open().prepare('DELETE FROM activity WHERE id = ?').run(id)
+}
+
+// Rows that have grown old are moved out of the main file into one file per year,
+// activity/<year>.db in the app's data folder, each holding the same table. Nothing is deleted.
+// A year's file is attached to the main database when it is to be read.
+
+const ACTIVITY_COLUMNS = 'at, ended_at, kind, subject, label, grp, seconds, data'
+/** The year a row started in, by the clock of this computer. */
+const ACTIVITY_YEAR = "CAST(strftime('%Y', at / 1000, 'unixepoch', 'localtime') AS INTEGER)"
+/** SQLite attaches ten files at most. */
+const MAX_ATTACHED = 10
+
+const archiveDir = (): string => join(app.getPath('userData'), 'activity')
+const archiveFile = (year: number): string => join(archiveDir(), `${year}.db`)
+
+/** The years that have a file of their own, oldest first. */
+function archivedYears(): number[] {
+  if (!existsSync(archiveDir())) return []
+  return readdirSync(archiveDir())
+    .map((name) => /^(\d{4})\.db$/.exec(name)?.[1])
+    .filter((year) => year !== undefined)
+    .map(Number)
+    .sort((x, y) => x - y)
+}
+
+const attached = new Set<number>()
+
+function attach(year: number): void {
+  if (attached.has(year)) return
+  open().prepare(`ATTACH DATABASE ? AS y${year}`).run(archiveFile(year))
+  attached.add(year)
+}
+
+/** Attaches exactly the given years' files, letting go of the others. */
+function attachOnly(years: number[]): void {
+  for (const year of [...attached]) {
+    if (years.includes(year)) continue
+    open().exec(`DETACH DATABASE y${year}`)
+    attached.delete(year)
+  }
+  years.forEach(attach)
+}
+
+/** Moves rows that started before the given time into their year's file. */
+export function archiveActivity(before: number): void {
+  const db = open()
+  const years = db
+    .prepare(`SELECT DISTINCT ${ACTIVITY_YEAR} AS year FROM activity WHERE at < ?`)
+    .all(before) as { year: number }[]
+  if (years.length === 0) return
+  mkdirSync(archiveDir(), { recursive: true })
+  for (const { year } of years) {
+    // Room for this one, whatever was attached for reading; the next read attaches its own.
+    attachOnly([])
+    attach(year)
+    db.exec('BEGIN')
+    try {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS y${year}.activity (
+          at INTEGER NOT NULL, ended_at INTEGER NOT NULL, kind TEXT NOT NULL,
+          subject TEXT NOT NULL, label TEXT NOT NULL, grp TEXT, seconds INTEGER NOT NULL, data TEXT
+        );
+        CREATE INDEX IF NOT EXISTS y${year}.activity_kind_at ON activity (kind, at);
+      `)
+      const old = `FROM activity WHERE at < ? AND ${ACTIVITY_YEAR} = ?`
+      db.prepare(
+        `INSERT INTO y${year}.activity (${ACTIVITY_COLUMNS}) SELECT ${ACTIVITY_COLUMNS} ${old}`
+      ).run(before, year)
+      db.prepare(`DELETE ${old}`).run(before, year)
+      db.exec('COMMIT')
+    } catch (err) {
+      db.exec('ROLLBACK')
+      throw err
+    }
+  }
+}
+
+export interface ActivityFilter {
+  kind?: ActivityKind
+  since?: number
+  until?: number
+  /** Years left out, as switched off in Settings. */
+  hiddenYears?: number[]
+}
+
+/** Every row to read from: the main table and the files of the years not left out. */
+function activitySource(hidden: number[] = []): string {
+  // With more files than can be attached at once, the latest years are the ones read.
+  const years = archivedYears()
+    .filter((year) => !hidden.includes(year))
+    .slice(-MAX_ATTACHED)
+  attachOnly(years)
+  const tables = ['activity', ...years.map((year) => `y${year}.activity`)]
+  return `(${tables.map((t) => `SELECT ${ACTIVITY_COLUMNS} FROM ${t}`).join(' UNION ALL ')})`
+}
+
+function activityWhere(f: ActivityFilter & { query?: string }): {
+  sql: string
+  values: (string | number)[]
+} {
+  const where: string[] = []
+  const values: (string | number)[] = []
+  if (f.kind) {
+    where.push('kind = ?')
+    values.push(f.kind)
+  }
+  if (f.since) {
+    where.push('at >= ?')
+    values.push(f.since)
+  }
+  if (f.until) {
+    where.push('at <= ?')
+    values.push(f.until)
+  }
+  // Rows of a year left out may still be in the main table.
+  const hidden = (f.hiddenYears ?? []).filter(Number.isInteger)
+  if (hidden.length) where.push(`${ACTIVITY_YEAR} NOT IN (${hidden.join(', ')})`)
+  for (const word of f.query?.split(/\s+/).filter(Boolean) ?? []) {
+    where.push("(label LIKE ? ESCAPE '\\' OR grp LIKE ? ESCAPE '\\')")
+    values.push(like(word), like(word))
+  }
+  return { sql: where.length ? `WHERE ${where.join(' AND ')}` : '', values }
+}
+
+/** Every year with rows, newest first, with how many and whether it has a file of its own. */
+export function activityYears(): ActivityYear[] {
+  const years = new Map<number, ActivityYear>()
+  const add = (year: number, entries: number, archived: boolean): void => {
+    const y = years.get(year) ?? { year, entries: 0, archived: false }
+    years.set(year, { year, entries: y.entries + entries, archived: y.archived || archived })
+  }
+  const live = open()
+    .prepare(`SELECT ${ACTIVITY_YEAR} AS year, COUNT(*) AS n FROM activity GROUP BY year`)
+    .all() as { year: number; n: number }[]
+  for (const row of live) add(row.year, row.n, false)
+  for (const year of archivedYears()) {
+    try {
+      const file = new DatabaseSync(archiveFile(year), { readOnly: true })
+      const { n } = file.prepare('SELECT COUNT(*) AS n FROM activity').get() as { n: number }
+      file.close()
+      add(year, n, true)
+    } catch (err) {
+      console.error(`Could not read the activity file for ${year}:`, err)
+    }
+  }
+  return [...years.values()].sort((x, y) => y.year - x.year)
+}
+
+export interface ActivityTotal {
+  /** What the rows were grouped by: a subject, a publisher or country, a day or an hour. */
+  key: string
+  label: string
+  group?: string
+  data?: unknown
+  times: number
+  seconds: number
+  lastAt: number
+}
+
+const ACTIVITY_GROUPS = {
+  item: 'subject',
+  group: "COALESCE(grp, '')",
+  day: "strftime('%Y-%m-%d', at / 1000, 'unixepoch', 'localtime')",
+  hour: "strftime('%H', at / 1000, 'unixepoch', 'localtime')"
+}
+
+export type ActivityGrouping = keyof typeof ACTIVITY_GROUPS
+
+/**
+ * Activity added up: by thing or by group with the most time first, or by day or hour of the
+ * day in order. `label`, `group` and `data` come from the latest row of each.
+ */
+export function sumActivity(
+  filter: ActivityFilter,
+  by: ActivityGrouping,
+  max: number
+): ActivityTotal[] {
+  const { sql, values } = activityWhere(filter)
+  const timed = by === 'day' || by === 'hour'
+  const rows = open()
+    .prepare(
+      // With MAX as the only min/max, SQLite takes the bare columns from the row that has it.
+      `SELECT ${ACTIVITY_GROUPS[by]} AS key, label, grp, data,
+              COUNT(*) AS times, SUM(seconds) AS seconds, MAX(at) AS lastAt
+       FROM ${activitySource(filter.hiddenYears)} ${sql} GROUP BY key
+       ORDER BY ${timed ? 'key' : 'seconds DESC, times DESC'} LIMIT ?`
+    )
+    .all(...values, timed ? 400 : max) as {
+    key: string
+    label: string
+    grp: string | null
+    data: string | null
+    times: number
+    seconds: number
+    lastAt: number
+  }[]
+  return rows.map((r) => ({
+    key: r.key,
+    label: r.label,
+    group: r.grp ?? undefined,
+    data: r.data ? (JSON.parse(r.data) as unknown) : undefined,
+    times: r.times,
+    seconds: r.seconds,
+    lastAt: r.lastAt
+  }))
+}
+
+export interface ActivityRow {
+  at: number
+  endedAt: number
+  kind: ActivityKind
+  subject: string
+  label: string
+  group?: string
+  seconds: number
+}
+
+/** Single rows, newest first. `query` words must all appear in the name or the group. */
+export function listActivity(
+  filter: ActivityFilter & { query?: string },
+  max: number
+): ActivityRow[] {
+  const { sql, values } = activityWhere(filter)
+  const rows = open()
+    .prepare(
+      `SELECT at, ended_at, kind, subject, label, grp, seconds
+       FROM ${activitySource(filter.hiddenYears)} ${sql} ORDER BY at DESC LIMIT ?`
+    )
+    .all(...values, max) as {
+    at: number
+    ended_at: number
+    kind: ActivityKind
+    subject: string
+    label: string
+    grp: string | null
+    seconds: number
+  }[]
+  return rows.map((r) => ({
+    at: r.at,
+    endedAt: r.ended_at,
+    kind: r.kind,
+    subject: r.subject,
+    label: r.label,
+    group: r.grp ?? undefined,
+    seconds: r.seconds
+  }))
 }

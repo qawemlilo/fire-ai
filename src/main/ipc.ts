@@ -18,6 +18,8 @@ import type {
   ProviderId
 } from '../shared/types'
 import { muteId } from '../shared/types'
+import { viewing } from './activity'
+import { activityYears } from './store/db'
 import { listModels } from './ai/models'
 import { PROVIDERS } from './ai/providers'
 import { accountStatus, openConversation, resolveApproval, runTurn, stopTurn } from './ai/chat'
@@ -285,6 +287,12 @@ export function registerIpc(): void {
     if ('newsHidden' in patch) patch.newsHidden = cleanNewsHidden(patch.newsHidden)
     if ('skipNewsletters' in patch) patch.skipNewsletters = Boolean(patch.skipNewsletters)
     if ('proactive' in patch) patch.proactive = Boolean(patch.proactive)
+    if ('activityHiddenYears' in patch) {
+      const years = Array.isArray(patch.activityHiddenYears) ? patch.activityHiddenYears : []
+      patch.activityHiddenYears = [...new Set(years)]
+        .filter((y) => Number.isInteger(y) && y >= 2000 && y <= 9999)
+        .slice(0, 200)
+    }
     delete patch.newsDetected
     // Votes change only through news:vote and news:resetVotes.
     delete patch.newsVotes
@@ -1031,6 +1039,19 @@ export function registerIpc(): void {
   ipcMain.handle('radio:sleep', (_e, minutes: unknown) => sleepRadio(minutes))
   ipcMain.handle('radio:clearRecent', () => clearRecent())
   ipcMain.handle('radio:setMode', (_e, mode: unknown) => setRadioMode(mode))
+
+  // What the window is showing, for the record of how the app is used. A window that closes
+  // is showing nothing.
+  const watched = new WeakSet<Electron.WebContents>()
+  ipcMain.handle('activity:viewing', (e, view: unknown) => {
+    if (!watched.has(e.sender)) {
+      watched.add(e.sender)
+      e.sender.once('destroyed', () => viewing(null))
+    }
+    viewing(view)
+  })
+
+  ipcMain.handle('activity:years', () => activityYears())
 
   ipcMain.handle('openExternal', (_e, url: string) => {
     if (/^https?:\/\//.test(url)) return shell.openExternal(url)

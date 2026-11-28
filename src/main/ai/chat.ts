@@ -20,6 +20,7 @@ import { radioTools } from '../connectors/radio'
 import { weatherTools } from '../connectors/weather'
 import { webStatus, webTools } from '../connectors/web'
 import { memoryTools } from '../connectors/memory'
+import { activityTools } from '../connectors/activity'
 import {
   projectPrompt,
   projectsTools,
@@ -73,6 +74,7 @@ function availableTools(): ToolRecord {
     ...shoppingTools,
     ...newsTools,
     ...memoryTools,
+    ...activityTools,
     ...networkTools,
     ...weatherTools,
     ...radioTools,
@@ -135,6 +137,7 @@ function systemPrompt(unattended = false): string {
     'Radio: you can find and play stations, stop and resume, set the volume and a sleep timer, and manage the favourites, the stations of the user’s own and the station libraries',
     'Look of the app: you can switch between light and dark, change the colour theme and the wallpaper',
     'Memory: every earlier chat is saved and searchable, and the app keeps a history of every change made in it or through it (tasks, update cards, settings, and actions you carried out such as emails sent or issues opened)',
+    'Activity: the app keeps a record, on this computer only, of how the user uses it: when it was open, which screens and features they used and for how long, the news stories they read and the radio stations they listened to. Read it to answer questions about their habits (most played station, most read publisher, busiest hours) and before recommending anything: see what they favour, then find stations, stories or pages like it that they have not had yet, and say what the suggestion is based on',
     'Projects: the user keeps projects in the app, each with its own tasks, a board of tickets (lists such as To Do, In Progress and Done), a knowledge base of files, and for some a repository, servers and the code on this Mac. In this chat you reach every project by naming it: list the projects, set one up or change one, read and work its board and To Do lists, search and read its knowledge base (or all of them at once), look over it, and use its servers and code where it has them. A chat opened inside a project works with that one project without naming it',
     'Local network: you can list the devices on it and, on devices that accept SSH key sign-in from this Mac, list folders and get, save and delete files',
     "News: you can get current headlines for a topic, a place or the user's country, and change the feeds on the app's headlines card",

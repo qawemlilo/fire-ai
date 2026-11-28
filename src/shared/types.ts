@@ -35,6 +35,8 @@ export interface Settings {
   aiSummaries: boolean
   /** Whether newsletters and other mail sent to subscriber lists get no update cards. */
   skipNewsletters: boolean
+  /** Years of the activity record the assistant may not read (Settings > Activity). */
+  activityHiddenYears: number[]
   /**
    * Whether the assistant starts on new emails it can help with before being asked.
    * Needs `aiSummaries`, which is where emails are read and sorted.
@@ -1011,6 +1013,14 @@ export interface DeviceCode {
   verificationUri: string
 }
 
+/** One year of the record of how the app is used. */
+export interface ActivityYear {
+  year: number
+  entries: number
+  /** Whether the year has a file of its own, outside the main database. */
+  archived: boolean
+}
+
 export interface Api {
   settings: {
     get(): Promise<SettingsView>
@@ -1387,6 +1397,18 @@ export interface Api {
     setMode(mode: RadioMode): Promise<void>
     /** The state after any change, sent to every window. */
     onChanged(cb: (state: RadioState) => void): () => void
+  }
+  activity: {
+    /**
+     * Says what is in front of the user: the screen's name (empty when the window is hidden)
+     * and the story open in the reader. Kept on this computer as the record of how the app is used.
+     */
+    viewing(view: {
+      screen: string
+      article?: { url: string; title: string; source?: string }
+    }): Promise<void>
+    /** Every year with activity recorded, newest first. */
+    years(): Promise<ActivityYear[]>
   }
   openExternal(url: string): Promise<void>
   /** The assistant asked for a screen to be shown. Returns a function that stops listening. */

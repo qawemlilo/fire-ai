@@ -4,6 +4,7 @@ import { join } from 'path'
 import { electronApp, is, optimizer } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { registerIpc } from './ipc'
+import { startActivity } from './activity'
 import { applyTheme } from './store/settings'
 import { registerWallpaperScheme, serveWallpapers } from './wallpapers'
 import { isRadioWindow, RADIO_SCHEME, serveRadio } from './radio'
@@ -66,6 +67,7 @@ void app.whenReady().then(() => {
   serveAttachments()
   serveRadio()
   registerIpc()
+  startActivity()
   // Files added to a knowledge base before they could be indexed for search are indexed now.
   setTimeout(indexKnowledge, 10_000)
   createWindow()

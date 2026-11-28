@@ -15,6 +15,7 @@ import type {
   RadioStreamCheck
 } from '../shared/types'
 import { fetchLibrary } from './radioLibrary'
+import { listening } from './activity'
 
 // Radio: internet radio stations from the Radio Browser directory (radio-browser.info), a free
 // community directory that needs no account or key. The user can add libraries of their own:
@@ -271,6 +272,7 @@ function change(patch: Partial<RadioState>): void {
   } catch (err) {
     console.error('Could not save the radio file.', err)
   }
+  listening(state.playing ? state.station : null)
   changed(state)
 }
 
