@@ -1,8 +1,17 @@
 import { z } from 'zod'
 import { BUILT_IN_THEMES, DEFAULT_THEME_ID } from '../../shared/themes'
-import { muteId, type AppPlace, type FeedCard, type Settings } from '../../shared/types'
+import { randomUUID } from 'crypto'
+import {
+  muteId,
+  UPDATE_KINDS,
+  type AppPlace,
+  type FeedCard,
+  type MailRule,
+  type Settings
+} from '../../shared/types'
 import { defineTool, type ToolRecord } from '../ai/tooldef'
 import { feedChanged, navigate, settingsChanged } from '../feed'
+import { cleanMailRule, describeRule, MAX_MAIL_RULES } from '../mailSort'
 import {
   dismissFeedCard,
   dismissFeedOrigin,
@@ -290,6 +299,62 @@ export const appTools: ToolRecord = {
       return { status: 'Muted', what: card.origin.name, onlySubjectsStarting: start || undefined }
     },
     summary: (out: { what: string }) => `Muted ${out.what}`
+  }),
+
+  mail_rules: defineTool({
+    description:
+      "Read or change how new email is sorted for the Updates tab. By itself the app calls an email a newsletter when it carries an unsubscribe header (mail sent to a list of subscribers), unless its subject or its sender's mailbox shows it is about the user's own account: invoices, receipts, statements, payments, orders, bookings, passwords and security notices. Newsletters get no update card while newsletters are skipped (app_settings). A rule of the user's overrides this for the mail it matches: by sender (an address, or @domain for everyone at a domain), by words in the subject, or both. A rule says whether such mail is a newsletter, what kind of update it is, or both; the newest matching rule wins. With nothing given, lists the rules. Rules apply to mail that arrives from then on; gmail_search shows how any message is sorted now and why.",
+    input: z.object({
+      add: z
+        .object({
+          from: z.string().max(200).optional().describe('billing@example.com, or @example.com'),
+          subjectContains: z.string().max(200).optional(),
+          newsletter: z
+            .boolean()
+            .optional()
+            .describe('false always gives such mail a card; true treats it as a newsletter'),
+          kind: z.enum(UPDATE_KINDS).optional().describe('What such mail is, e.g. invoice')
+        })
+        .optional(),
+      remove: z.string().optional().describe('Id of the rule to delete, from this tool’s list')
+    }),
+    label: (i) =>
+      i.add
+        ? 'Adding a rule for sorting mail'
+        : i.remove
+          ? 'Removing a mail rule'
+          : 'Reading the mail rules',
+    run: async (i) => {
+      let rules = getSettings().mailRules
+      const before = rules
+      if (i.remove) {
+        if (!rules.some((r) => r.id === i.remove)) {
+          throw new Error('No rule with that id. Read the list first.')
+        }
+        rules = rules.filter((r) => r.id !== i.remove)
+      }
+      if (i.add) {
+        const rule = cleanMailRule({ ...i.add, subject: i.add.subjectContains })
+        // A new rule for the same mail takes the place of the old one.
+        const same = (r: MailRule): boolean => r.from === rule.from && r.subject === rule.subject
+        rules = [{ id: randomUUID().slice(0, 8), ...rule }, ...rules.filter((r) => !same(r))]
+        if (rules.length > MAX_MAIL_RULES) {
+          throw new Error(`There can be ${MAX_MAIL_RULES} rules. Remove one first.`)
+        }
+      }
+      if (rules !== before) save({ mailRules: rules })
+      return {
+        rules: rules.map((r) => ({
+          id: r.id,
+          for: describeRule(r),
+          newsletter: r.newsletter,
+          kind: r.kind
+        })),
+        newslettersAreSkipped: getSettings().skipNewsletters
+      }
+    },
+    summary: (out: { rules: unknown[] }) =>
+      `${out.rules.length} rule${out.rules.length === 1 ? '' : 's'}`
   }),
 
   updates_file: defineTool({

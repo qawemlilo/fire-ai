@@ -25,7 +25,8 @@ import {
   Square,
   Trash2,
   TriangleAlert,
-  X
+  X,
+  Zap
 } from 'lucide-react'
 import type { ChatItem, FeedAction, FeedCard, Mention, PickedFile } from '../../../shared/types'
 import { subjectStartsWith } from '../../../shared/types'
@@ -33,7 +34,9 @@ import logo from '../assets/logo.svg'
 import { confirmClearChats, MAX_MENTIONS, type Tab, useApp } from '../store'
 import AddToTodoList from './AddToTodoList'
 import Attachments from './Attachments'
+import Automation from './Automation'
 import EmailText from './EmailText'
+import Library from './Library'
 import Reader from './Reader'
 import BookmarksPanel from './BookmarksPanel'
 import NewsHistoryPanel from './NewsHistoryPanel'
@@ -666,6 +669,19 @@ export function UpdateCard({ card }: { card: FeedCard }): React.JSX.Element {
       </p>
       {card.source === 'gmail' && <OriginalEmail card={card} />}
       <Attachments card={card} />
+      {card.automated && card.automated.length > 0 && (
+        <ul
+          className="selectable mt-3 flex flex-col gap-1 rounded-[var(--radius-tile)] bg-tile px-4 py-3 text-[14px] leading-snug"
+          aria-label="Done by your automations"
+        >
+          {card.automated.map((line, i) => (
+            <li key={i} className="flex gap-2">
+              <Zap size={14} className="mt-[3px] shrink-0 text-fire" />
+              {line}
+            </li>
+          ))}
+        </ul>
+      )}
       {card.prepared && (
         <p
           className="selectable mt-3 rounded-[var(--radius-tile)] bg-tile px-4 py-3 text-[14px] leading-snug"
@@ -1067,14 +1083,18 @@ export function Panels(): React.JSX.Element {
   )
 }
 
+const tabClass = (selected: boolean): string =>
+  `no-drag flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-[14px] font-medium ${selected ? 'bg-bubble text-ink shadow-card' : 'text-muted hover:text-ink'}`
+
 function TabButton(props: { tab: Tab; label: string; count?: number }): React.JSX.Element {
-  const selected = useApp((s) => s.tab === props.tab)
+  // While the file manager has the column, its own tab is the selected one.
+  const selected = useApp((s) => s.tab === props.tab && !s.filesOpen)
   const setTab = useApp((s) => s.setTab)
   return (
     <button
       role="tab"
       aria-selected={selected}
-      className={`no-drag flex items-center gap-1.5 rounded-full px-4 py-2 text-[14px] font-medium ${selected ? 'bg-bubble text-ink shadow-card' : 'text-muted hover:text-ink'}`}
+      className={tabClass(selected)}
       onClick={() => setTab(props.tab)}
     >
       {props.label}
@@ -1084,6 +1104,36 @@ function TabButton(props: { tab: Tab; label: string; count?: number }): React.JS
         </span>
       ) : null}
     </button>
+  )
+}
+
+/**
+ * The tabs at the top of the right column. The last one is the file manager, which takes the
+ * whole column and shows these same tabs in its own header.
+ */
+export function MainTabs(): React.JSX.Element {
+  const updates = useApp((s) => s.feed.length)
+  const filesOpen = useApp((s) => s.filesOpen)
+  const openFiles = useApp((s) => s.openFiles)
+  return (
+    <div
+      role="tablist"
+      aria-label="Updates, chat and files"
+      className="flex max-w-full shrink-0 gap-1 overflow-x-auto rounded-full bg-glass p-1 backdrop-blur-xl"
+    >
+      <TabButton tab="updates" label="Updates" count={updates} />
+      <TabButton tab="chat" label="Chat" />
+      <TabButton tab="files" label="Files" />
+      <TabButton tab="automation" label="Automation" />
+      <button
+        role="tab"
+        aria-selected={filesOpen}
+        className={tabClass(filesOpen)}
+        onClick={() => openFiles()}
+      >
+        My Computer
+      </button>
+    </div>
   )
 }
 
@@ -1136,14 +1186,7 @@ export default function Chat(): React.JSX.Element {
   return (
     <main className="relative flex min-h-0 min-w-0 flex-col">
       <header className="drag flex h-14 shrink-0 items-center gap-2 px-5">
-        <div
-          role="tablist"
-          aria-label="Updates and chat"
-          className="flex shrink-0 gap-1 rounded-full bg-glass p-1 backdrop-blur-xl"
-        >
-          <TabButton tab="updates" label="Updates" count={feed.length} />
-          <TabButton tab="chat" label="Chat" />
-        </div>
+        <MainTabs />
         <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-muted">
           {tab === 'chat' && title}
         </span>
@@ -1177,41 +1220,49 @@ export default function Chat(): React.JSX.Element {
       </header>
       {historyOpen && <HistoryMenu onClose={() => setHistoryOpen(false)} />}
 
-      <div
-        ref={scroller}
-        data-under-reader
-        className="flex min-h-0 flex-1 flex-col overflow-y-auto [scrollbar-gutter:stable_both-edges]"
-        onScroll={(e) => {
-          const el = e.currentTarget
-          pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
-        }}
-      >
-        {rows.length === 0 && tab === 'chat' ? (
-          <Starters />
-        ) : rows.length === 0 ? (
-          <p className="m-auto px-6 text-[15px] text-muted">
-            Nothing new. Mail, GitHub activity and upcoming events show up here.
-          </p>
-        ) : (
-          <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-6 py-4">
-            {rows.map((row) =>
-              'card' in row ? (
-                <UpdateCard key={row.key} card={row.card} />
-              ) : (
-                <Item key={row.key} item={row.item} />
-              )
-            )}
-            {thinking && (
-              <div className="flex items-center gap-2 text-[14px] text-muted" role="status">
-                <span className="working-dot size-1.5 rounded-full bg-ink" />
-                Working
+      {tab === 'files' ? (
+        <Library />
+      ) : tab === 'automation' ? (
+        <Automation />
+      ) : (
+        <>
+          <div
+            ref={scroller}
+            data-under-reader
+            className="flex min-h-0 flex-1 flex-col overflow-y-auto [scrollbar-gutter:stable_both-edges]"
+            onScroll={(e) => {
+              const el = e.currentTarget
+              pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+            }}
+          >
+            {rows.length === 0 && tab === 'chat' ? (
+              <Starters />
+            ) : rows.length === 0 ? (
+              <p className="m-auto px-6 text-[15px] text-muted">
+                Nothing new. Mail, GitHub activity and upcoming events show up here.
+              </p>
+            ) : (
+              <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-6 py-4">
+                {rows.map((row) =>
+                  'card' in row ? (
+                    <UpdateCard key={row.key} card={row.card} />
+                  ) : (
+                    <Item key={row.key} item={row.item} />
+                  )
+                )}
+                {thinking && (
+                  <div className="flex items-center gap-2 text-[14px] text-muted" role="status">
+                    <span className="working-dot size-1.5 rounded-full bg-ink" />
+                    Working
+                  </div>
+                )}
               </div>
             )}
           </div>
-        )}
-      </div>
 
-      <Composer key={suggestion.n} busy={busy} initial={suggestion.text} rows={mentionable} />
+          <Composer key={suggestion.n} busy={busy} initial={suggestion.text} rows={mentionable} />
+        </>
+      )}
       <Panels />
     </main>
   )

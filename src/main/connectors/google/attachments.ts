@@ -1,8 +1,9 @@
 import { app, shell } from 'electron'
 import { mkdtemp, rm, writeFile } from 'fs/promises'
 import { basename, extname, join } from 'path'
-import type { EmailAttachment, FeedCard } from '../../../shared/types'
+import type { EmailAttachment, EmailSource, FeedCard } from '../../../shared/types'
 import { listFeed, record } from '../../store/db'
+import { keepInLibrary } from '../library'
 import { projectOrThrow } from '../projects'
 import { attachToKnowledge, MAX_BYTES } from '../projects/knowledge'
 import { uploadBytes } from './drive'
@@ -23,8 +24,16 @@ function find(cardId: string, attachmentId: string): { card: FeedCard; file: Ema
   return { card, file }
 }
 
+/** The email a card is about, to be remembered with a file saved from it. */
+export function emailOf(card: FeedCard): EmailSource {
+  const url = card.actions.find(
+    (a) => a.kind === 'open' && a.value.startsWith('https://mail.google.com/')
+  )?.value
+  return { subject: card.title, from: card.meta, at: card.at, url: url ?? card.todo?.url }
+}
+
 /** The sender chose the name: keep it to one plain file name that cannot point anywhere else. */
-function safeName(name: string): string {
+export function safeName(name: string): string {
   // The last piece of whatever path it claims to be, with either kind of slash.
   const clean = basename(name.replace(/\p{Cc}/gu, '').replace(/\\/g, '/'))
     .replace(/:/g, '_')
@@ -116,7 +125,7 @@ export async function saveAttachmentToKnowledge(
   try {
     const path = join(dir, name)
     await writeFile(path, bytes, { flag: 'wx' })
-    const kept = await attachToKnowledge(project, path).catch((err) => {
+    const kept = await attachToKnowledge(project, path, emailOf(card)).catch((err) => {
       const reason = err instanceof Error ? err.message : String(err)
       throw new Error(reason.replace(/^It /, `${name} `), { cause: err })
     })
@@ -129,4 +138,16 @@ export async function saveAttachmentToKnowledge(
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
+}
+
+/** Copies an attachment into one of the user's folders in the Files tab, with the email it came from. */
+export async function saveAttachmentToFiles(
+  cardId: string,
+  attachmentId: string,
+  folderPath: string
+): Promise<{ name: string; folder: string }> {
+  const { card, file } = find(cardId, attachmentId)
+  const name = safeName(file.name)
+  if (file.size > MAX_BYTES) throw new Error(`${name} is too large (over 40 MB).`)
+  return keepInLibrary(folderPath, name, await attachmentBytes(file), emailOf(card))
 }

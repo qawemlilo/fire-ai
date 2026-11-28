@@ -1,7 +1,8 @@
 import type { ExportedTicket, ProjectChoice } from '../../../src/shared/extension'
 
 // What the extension runs inside a Trello page when the user exports a ticket: reading the
-// card, and showing how it went or asking which project and list it is for.
+// card, fetching the files attached to it, and showing how it went or asking which project
+// and list it is for.
 //
 // Chrome sends each of these functions to the page as text, on its own. So each one must stand
 // alone: nothing from outside its own body, not even a constant of this file, exists where it
@@ -42,7 +43,9 @@ export async function readCard(
     checklists: 'all',
     checklist_fields: 'name,pos',
     actions: 'commentCard',
-    actions_limit: '50'
+    actions_limit: '50',
+    attachments: 'true',
+    attachment_fields: 'name,fileName,url,bytes,isUpload'
   })
   interface Card {
     id?: string
@@ -65,6 +68,14 @@ export async function readCard(
       checkItems?: { name?: string; state?: string; pos?: number }[]
     }[]
     actions?: { date?: string; data?: { text?: string }; memberCreator?: { fullName?: string } }[]
+    attachments?: {
+      id?: string
+      name?: string
+      fileName?: string | null
+      url?: string
+      bytes?: number | null
+      isUpload?: boolean
+    }[]
   }
   let card: Card
   try {
@@ -135,9 +146,78 @@ export async function readCard(
           by: text(a.memberCreator?.fullName, 200) || undefined,
           text: text(a.data?.text, 20_000)
         }))
-        .filter((c) => c.text)
+        .filter((c) => c.text),
+      attachments: (card.attachments ?? [])
+        .slice(0, 200)
+        .map((a) => ({
+          id: text(a.id, 40),
+          // A file keeps the name it was uploaded under, which has its extension.
+          name: text((a.isUpload && a.fileName) || a.name || a.fileName, 500) || 'file',
+          url: text(a.url, 2000),
+          bytes: number(a.bytes),
+          upload: a.isUpload === true
+        }))
+        .filter((a) => a.id && /^https?:\/\//.test(a.url))
     }
   }
+}
+
+/** The files this page is holding for the extension, by a key each. */
+type Held = Record<string, Blob>
+
+/**
+ * Fetches one of the card's files as the signed-in user, which only the page can do, and holds
+ * it for `attachmentPart` to hand over piece by piece. Gives the key it is held under and its
+ * size, or why it could not be fetched.
+ */
+export async function holdAttachment(
+  url: string
+): Promise<{ key: string; size: number } | { error: string }> {
+  // Only Trello's own address for a card's file; nothing else is fetched with the session.
+  let address: URL
+  try {
+    address = new URL(url, location.href)
+  } catch {
+    return { error: 'has no address.' }
+  }
+  if (
+    address.origin !== location.origin ||
+    !/^\/1\/cards\/[^/]+\/attachments\//.test(address.pathname)
+  ) {
+    return { error: 'is not kept by Trello itself.' }
+  }
+  try {
+    const res = await fetch(address.href, { credentials: 'same-origin' })
+    if (!res.ok) return { error: `was not given by Trello (${res.status}).` }
+    const blob = await res.blob()
+    if (blob.size === 0) return { error: 'came back empty.' }
+    const store = globalThis as unknown as { fireaiHeld?: Held }
+    store.fireaiHeld ??= {}
+    const key = crypto.randomUUID()
+    store.fireaiHeld[key] = blob
+    return { key, size: blob.size }
+  } catch {
+    return { error: 'could not be fetched from Trello.' }
+  }
+}
+
+/**
+ * A piece of a held file, as base64 (what Chrome can carry back to the extension). With no
+ * `end` the file is let go of instead, which is how the extension says it is finished with it.
+ */
+export async function attachmentPart(key: string, start: number, end?: number): Promise<string> {
+  const store = globalThis as unknown as { fireaiHeld?: Held }
+  const blob = store.fireaiHeld?.[key]
+  if (!blob || end === undefined) {
+    delete store.fireaiHeld?.[key]
+    return ''
+  }
+  const bytes = new Uint8Array(await blob.slice(start, end).arrayBuffer())
+  let binary = ''
+  for (let at = 0; at < bytes.length; at += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000))
+  }
+  return btoa(binary)
 }
 
 /** What to show in the page: how a save went, or the projects and lists to choose from. */

@@ -95,7 +95,23 @@ const api: Api = {
     download: call('attachments:download'),
     reveal: call('attachments:reveal'),
     saveToDrive: call('attachments:saveToDrive'),
-    saveToKnowledge: call('attachments:saveToKnowledge')
+    saveToKnowledge: call('attachments:saveToKnowledge'),
+    saveToFiles: call('attachments:saveToFiles')
+  },
+  automations: {
+    list: call('automations:list'),
+    save: call('automations:save'),
+    remove: call('automations:remove'),
+    runs: call('automations:runs')
+  },
+  library: {
+    list: call('library:list'),
+    addFolder: call('library:addFolder'),
+    renameFolder: call('library:renameFolder'),
+    removeFolder: call('library:removeFolder'),
+    addFiles: call('library:addFiles'),
+    open: call('library:open'),
+    remove: call('library:remove')
   },
   drive: {
     folders: call('drive:folders'),

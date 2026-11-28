@@ -11,6 +11,7 @@ import type {
   NewTodo,
   PanelResult,
   ProjectEnv,
+  AutomationInput,
   ProjectInput,
   RadioQuery,
   SecretKey,
@@ -71,8 +72,19 @@ import {
   downloadAttachment,
   revealDownload,
   saveAttachmentToDrive,
+  saveAttachmentToFiles,
   saveAttachmentToKnowledge
 } from './connectors/google/attachments'
+import { storeAutomation } from './automation'
+import {
+  addToLibrary,
+  deleteFolder,
+  libraryPath,
+  listLibrary,
+  newLibraryFolder,
+  removeFromLibrary,
+  renameFolder
+} from './connectors/library'
 import { calendarPanel } from './connectors/google/calendar'
 import { createFolder, listFolders } from './connectors/google/drive'
 import { readArticle, summarizeArticle } from './connectors/reader'
@@ -179,7 +191,10 @@ import {
   removeTodoList,
   renameTodoList,
   renameFeedOrigin,
-  setTodoDone
+  setTodoDone,
+  automationRuns,
+  listAutomations,
+  removeAutomation
 } from './store/db'
 import { setSecret } from './store/secrets'
 import { getSettings, isSecretKey, settingsView, updateSettings } from './store/settings'
@@ -313,6 +328,8 @@ export function registerIpc(): void {
     delete patch.newsDetected
     // Votes change only through news:vote and news:resetVotes.
     delete patch.newsVotes
+    // Rules for sorting mail change only through the assistant's mail_rules tool.
+    delete patch.mailRules
     // Sender names change only through feed:rename.
     delete patch.senderNames
     // Apps for file types change only through files:setOpener, which checks the app.
@@ -607,6 +624,61 @@ export function registerIpc(): void {
       return saved
     }
   )
+  ipcMain.handle(
+    'attachments:saveToFiles',
+    async (_e, cardId: string, attachmentId: string, folderPath: string) => {
+      const saved = await saveAttachmentToFiles(String(cardId), String(attachmentId), folderPath)
+      projectsChanged()
+      return saved
+    }
+  )
+  ipcMain.handle('automations:list', () => listAutomations())
+  ipcMain.handle('automations:save', (_e, id: string | null, input: AutomationInput) =>
+    storeAutomation(id, input)
+  )
+  ipcMain.handle('automations:remove', (_e, id: string) => removeAutomation(String(id)))
+  ipcMain.handle('automations:runs', () => automationRuns())
+  // The Files tab. It lists the projects' files too, so it is told of changes as projects are.
+  ipcMain.handle('library:list', (_e, path: string) => listLibrary(path))
+  ipcMain.handle('library:addFolder', (_e, name: string) => {
+    const folder = newLibraryFolder(name)
+    projectsChanged()
+    return folder
+  })
+  ipcMain.handle('library:renameFolder', (_e, path: string, name: string) => {
+    renameFolder(path, name)
+    projectsChanged()
+  })
+  ipcMain.handle('library:removeFolder', async (_e, path: string) => {
+    await deleteFolder(path)
+    projectsChanged()
+  })
+  ipcMain.handle('library:addFiles', async (e, folderPath: string, paths?: string[]) => {
+    let sources = Array.isArray(paths) ? paths.filter((p) => typeof p === 'string' && p) : null
+    if (!sources) {
+      const win = BrowserWindow.fromWebContents(e.sender)
+      const options: Electron.OpenDialogOptions = {
+        title: 'Add files',
+        buttonLabel: 'Add',
+        properties: ['openFile', 'multiSelections']
+      }
+      const picked = win
+        ? await dialog.showOpenDialog(win, options)
+        : await dialog.showOpenDialog(options)
+      sources = picked.canceled ? [] : picked.filePaths
+    }
+    const result = await addToLibrary(folderPath, sources)
+    if (result.added) projectsChanged()
+    return result
+  })
+  ipcMain.handle('library:open', async (_e, kind: string, id: string) => {
+    const problem = await shell.openPath(libraryPath(kind, id))
+    if (problem) throw new Error(problem)
+  })
+  ipcMain.handle('library:remove', async (_e, kind: string, id: string) => {
+    await removeFromLibrary(kind, id)
+    projectsChanged()
+  })
   ipcMain.handle('drive:folders', (_e, parentId?: string) =>
     listFolders(typeof parentId === 'string' ? parentId : undefined)
   )

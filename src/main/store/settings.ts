@@ -33,6 +33,7 @@ const defaults: Settings = {
   aiSummaries: true,
   proactive: true,
   skipNewsletters: true,
+  mailRules: [],
   activityHiddenYears: [],
   weatherLocations: [],
   clockCities: [],

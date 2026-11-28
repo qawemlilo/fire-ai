@@ -1,5 +1,6 @@
 import {
   EXTENSION_API,
+  type AttachmentResult,
   type ExtensionError,
   type FolderChoice,
   type ProjectChoice,
@@ -34,18 +35,22 @@ export class LinkError extends Error {
   }
 }
 
+/** `body` is sent as JSON, unless it is a file (a Blob), which is sent as it is. */
 async function request<T>(path: string, body?: unknown): Promise<T> {
   const code = await getCode()
   if (!code) throw new LinkError('unpaired', 'This extension is not connected to FireAI yet.')
+  const file = body instanceof Blob
   let res: Response
   try {
     res = await fetch(EXTENSION_API + path, {
       method: body === undefined ? 'GET' : 'POST',
       headers: {
         authorization: `Bearer ${code}`,
-        ...(body === undefined ? {} : { 'content-type': 'application/json' })
+        ...(body === undefined
+          ? {}
+          : { 'content-type': file ? 'application/octet-stream' : 'application/json' })
       },
-      body: body === undefined ? undefined : JSON.stringify(body)
+      body: body === undefined ? undefined : file ? body : JSON.stringify(body)
     })
   } catch {
     throw new LinkError(
@@ -68,6 +73,16 @@ export const save = (what: SaveRequest): Promise<SaveResult> => request('/v1/sav
 export const projects = (): Promise<ProjectChoice[]> => request('/v1/projects')
 export const fileTicket = (what: TicketRequest): Promise<TicketResult> =>
   request('/v1/tickets', what)
+/** Hands the app one of a saved card's files. `attachmentId` is the file's id on Trello. */
+export const sendAttachment = (
+  ticketId: string,
+  attachmentId: string,
+  file: Blob
+): Promise<AttachmentResult> =>
+  request(
+    `/v1/tickets/attachment?${new URLSearchParams({ ticket: ticketId, attachment: attachmentId })}`,
+    file
+  )
 
 /** Whether a tab shows something that can be bookmarked: a web page, not one of Chrome's own. */
 export const isWebPage = (url: string | undefined): url is string => /^https?:\/\//.test(url ?? '')

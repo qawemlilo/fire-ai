@@ -136,6 +136,24 @@ export async function listFolders(parentId?: string): Promise<DriveFolder[]> {
   }))
 }
 
+/** Whether a folder already holds a file of this name and size. */
+export async function folderHasFile(
+  parentId: string,
+  name: string,
+  bytes: number
+): Promise<boolean> {
+  const quoted = name.replace(/\\/g, '\\\\').replace(/'/g, "\\'")
+  const params = new URLSearchParams({
+    q: `'${folderId(parentId)}' in parents and name = '${quoted}' and trashed = false`,
+    pageSize: '50',
+    fields: 'files(id,size)',
+    supportsAllDrives: 'true',
+    includeItemsFromAllDrives: 'true'
+  })
+  const found = await gjson<{ files: { size?: string }[] }>(`${API}?${params}`)
+  return found.files.some((f) => Number(f.size) === bytes)
+}
+
 /** Makes a folder inside a folder, or at the top of My Drive. */
 export async function createFolder(name: string, parentId?: string): Promise<DriveFolder> {
   const title = name.replace(/\s+/g, ' ').trim().slice(0, 200)

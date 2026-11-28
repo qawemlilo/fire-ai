@@ -3,7 +3,7 @@ import { app } from 'electron'
 import { copyFile, mkdir, readFile, rm, stat } from 'fs/promises'
 import { basename, extname, join } from 'path'
 import { z } from 'zod'
-import type { KnowledgeAdded, KnowledgeFile, Project } from '../../../shared/types'
+import type { EmailSource, KnowledgeAdded, KnowledgeFile, Project } from '../../../shared/types'
 import { clip, defineTool, type ToolRecord } from '../../ai/tooldef'
 import { pdfText } from '../../pdf'
 import {
@@ -82,7 +82,7 @@ export interface KeptFile {
 }
 
 /** Copies one file into the project's knowledge base and reads out its text. Throws with why not. */
-async function keep(project: Project, source: string): Promise<KeptFile> {
+async function keep(project: Project, source: string, email?: EmailSource): Promise<KeptFile> {
   const name = basename(String(source)).slice(0, 200)
   const info = await stat(source).catch((err) => {
     throw new Error('could not be found.', { cause: err })
@@ -107,7 +107,7 @@ async function keep(project: Project, source: string): Promise<KeptFile> {
   }
   text = text.replace(/\r\n?/g, '\n').trim().slice(0, MAX_CHARS)
   addProjectFile(
-    { id, projectId: project.id, name, bytes: info.size, addedAt: Date.now(), text },
+    { id, projectId: project.id, name, bytes: info.size, addedAt: Date.now(), text, email },
     project.title
   )
   indexKnowledge()
@@ -136,15 +136,20 @@ export async function addKnowledge(project: Project, paths: string[]): Promise<K
 /**
  * Takes a file attached to one of the project's chats into its knowledge base. A file already
  * there under the same name and size is not added again. Throws with why it could not be taken.
+ * `email` is the email the file came from, for one saved from an email card.
  */
-export async function attachToKnowledge(project: Project, source: string): Promise<KeptFile> {
+export async function attachToKnowledge(
+  project: Project,
+  source: string,
+  email?: EmailSource
+): Promise<KeptFile> {
   const name = basename(String(source)).slice(0, 200)
   const info = await stat(source).catch(() => null)
   const same =
     info && listProjectFiles(project.id).find((f) => f.name === name && f.bytes === info.size)
   if (same) return { id: same.id, name, bytes: same.bytes, text: projectFileText(same.id) }
   try {
-    return await keep(project, source)
+    return await keep(project, source, email)
   } catch (err) {
     // Said of the file by name elsewhere; here it stands alone.
     throw new Error(`It ${err instanceof Error ? err.message : String(err)}`, { cause: err })
@@ -158,7 +163,8 @@ export const knowledgeFiles = (projectId: string): KnowledgeFile[] =>
     name: f.name,
     bytes: f.bytes,
     addedAt: f.addedAt,
-    chars: f.chars
+    chars: f.chars,
+    email: f.email
   }))
 
 /** The full path of a kept file, for opening it. */

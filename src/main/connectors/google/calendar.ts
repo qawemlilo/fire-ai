@@ -77,6 +77,50 @@ export async function calendarPanel(): Promise<CalendarEntry[]> {
   }))
 }
 
+/** The titles of the events that start at a moment, or for a day (YYYY-MM-DD) the all-day ones on it. */
+export async function eventsStartingAt(at: string): Promise<string[]> {
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(at)
+  const start = new Date(day ? `${at}T00:00` : at)
+  const end = new Date(start.getTime() + (day ? 24 * 60 : 1) * 60_000)
+  const events = await listEvents(
+    new Date(start.getTime() - 60_000).toISOString(),
+    end.toISOString()
+  )
+  return events
+    .filter((e) =>
+      day ? e.start.date === at : new Date(e.start.dateTime ?? '').getTime() === start.getTime()
+    )
+    .map((e) => e.summary ?? '')
+}
+
+/**
+ * Adds an event to the primary calendar with nobody invited. `start` and `end` are local times
+ * as YYYY-MM-DDTHH:MM, or days as YYYY-MM-DD for an all-day event (`end` is then the day after
+ * the last). Returns its link.
+ */
+export async function addEvent(event: {
+  title: string
+  start: string
+  end: string
+  description?: string
+}): Promise<string | undefined> {
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const point = (at: string): { date: string } | { dateTime: string; timeZone: string } =>
+    /^\d{4}-\d{2}-\d{2}$/.test(at)
+      ? { date: at }
+      : { dateTime: new Date(at).toISOString(), timeZone }
+  const made = await gjson<GEvent>(`${API}?sendUpdates=none`, {
+    method: 'POST',
+    body: JSON.stringify({
+      summary: event.title,
+      description: event.description,
+      start: point(event.start),
+      end: point(event.end)
+    })
+  })
+  return made.htmlLink
+}
+
 const when = (iso: string): string =>
   new Date(iso).toLocaleString(undefined, { dateStyle: 'full', timeStyle: 'short' })
 

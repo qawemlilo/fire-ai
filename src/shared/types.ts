@@ -35,6 +35,11 @@ export interface Settings {
   aiSummaries: boolean
   /** Whether newsletters and other mail sent to subscriber lists get no update cards. */
   skipNewsletters: boolean
+  /**
+   * The user's own rules for sorting new email, the newest first, which is the order they win
+   * in. Changed by the assistant's mail_rules tool only.
+   */
+  mailRules: MailRule[]
   /** Years of the activity record the assistant may not read (Settings > Activity). */
   activityHiddenYears: number[]
   /**
@@ -357,6 +362,52 @@ export interface KnowledgeFile {
   addedAt: number
   /** How many characters of text the assistant can read in it; 0 when none could be read out. */
   chars: number
+  /** The email it was saved from, for one that came off an email card. */
+  email?: EmailSource
+}
+
+/** The email a kept file was saved from, as the email was when the file was saved. */
+export interface EmailSource {
+  subject: string
+  /** Who sent it. */
+  from?: string
+  /** When the email arrived. */
+  at: number
+  /** The email in Gmail. */
+  url?: string
+}
+
+/**
+ * The Files tab shows every file the app keeps itself, as folders two levels deep. `path` says
+ * where a folder is: `projects` (one folder inside for each project), `projects/<id>` (that
+ * project's knowledge base and the files on its tickets) or `folders/<id>` (a folder of the
+ * user's own, such as Invoices). The top level is the empty path.
+ */
+export interface LibraryFolder {
+  path: string
+  name: string
+  kind: 'projects' | 'project' | 'folder'
+  /** How many files are in it, counting those in the folders inside. */
+  files: number
+}
+
+/** A file the app keeps, as the Files tab lists it. */
+export interface LibraryFile {
+  id: string
+  /** Where it is kept: a project's knowledge base, a ticket, or one of the user's folders. */
+  kind: 'knowledge' | 'ticket' | 'file'
+  name: string
+  bytes: number
+  addedAt: number
+  /** For a file on a ticket: the ticket's title. */
+  ticket?: string
+  /** The email it was saved from, for one that came off an email card. */
+  email?: EmailSource
+}
+
+export interface LibraryListing {
+  folders: LibraryFolder[]
+  files: LibraryFile[]
 }
 
 /** The outcome of adding files to a knowledge base. */
@@ -597,6 +648,22 @@ export type ChatEvent =
   | { conversationId: string; type: 'title'; title: string }
   | { conversationId: string; type: 'done' }
 
+/**
+ * A rule of the user's for sorting new email: which mail it is about, and what that mail is.
+ * It has a sender, subject words or both, and decides `newsletter`, `kind` or both.
+ */
+export interface MailRule {
+  id: string
+  /** A sender's address in lower case, or `@domain` for everyone at a domain and under it. */
+  from?: string
+  /** Text the subject contains, whatever its case. */
+  subject?: string
+  /** Whether such mail is a newsletter, overriding what the app works out by itself. */
+  newsletter?: boolean
+  /** What kind of update such mail is, overriding what the AI or the keyword guess says. */
+  kind?: UpdateKind
+}
+
 export interface InboxEntry {
   id: string
   threadId: string
@@ -605,8 +672,15 @@ export interface InboxEntry {
   snippet: string
   date: string
   unread: boolean
-  /** Sent to a list of subscribers (it carries an unsubscribe header): a newsletter or the like. */
+  /**
+   * A newsletter or the like: sent to a list of subscribers and not about the user's own
+   * account, or called one by a rule of the user's. Worked out in main/mailSort.ts.
+   */
   newsletter?: boolean
+  /** Why it was or was not sorted as a newsletter. */
+  sorting?: string
+  /** What kind of update a rule of the user's says it is. */
+  kind?: UpdateKind
 }
 
 export interface CalendarEntry {
@@ -656,6 +730,90 @@ export interface EmailAttachment {
   mimeType: string
   /** Bytes. */
   size: number
+  /** What the file is, when that was worked out as the email was sorted. */
+  kind?: FileKind
+}
+
+/** What an update is, worked out when it arrives. Automations choose updates by it. */
+export const UPDATE_KINDS = [
+  'invoice',
+  'receipt',
+  'promotion',
+  'meeting-schedule',
+  'meeting-reminder',
+  'bug',
+  'report',
+  'statement'
+] as const
+export type UpdateKind = (typeof UPDATE_KINDS)[number]
+
+export const UPDATE_KIND_LABELS: Record<UpdateKind, { name: string; means: string }> = {
+  invoice: { name: 'Invoice', means: 'Something to pay' },
+  receipt: { name: 'Receipt', means: 'A payment that has been made' },
+  promotion: { name: 'Promotion', means: 'Sales, offers and other marketing' },
+  'meeting-schedule': { name: 'Meeting schedule', means: 'An invitation or a change of time' },
+  'meeting-reminder': { name: 'Meeting reminder', means: 'A meeting that is coming up' },
+  bug: { name: 'Bug', means: 'A bug report or a system error' },
+  report: { name: 'Report', means: 'From a monitoring service: Sentry, Papertrail and the like' },
+  statement: { name: 'Statement', means: 'From a bank, or a bill for a period' }
+}
+
+/** What an attached file is. */
+export const FILE_KINDS = ['receipt', 'invoice', 'report'] as const
+export type FileKind = (typeof FILE_KINDS)[number]
+
+/** What an automation can ask an update to have: a file of a kind, or any file at all. */
+export const UPDATE_HAS = [...FILE_KINDS, 'attachments'] as const
+export type UpdateHas = (typeof UPDATE_HAS)[number]
+
+export const UPDATE_HAS_LABELS: Record<UpdateHas, string> = {
+  receipt: 'A receipt',
+  invoice: 'An invoice',
+  report: 'A report',
+  attachments: 'Attachments'
+}
+
+/** One thing an automation does to an update it matches. */
+export type AutomationAction =
+  /**
+   * Saves the update's files: into a folder of the Files tab (`local`, the folder's path), a
+   * folder on this Mac (`disk`, its full path), a Google Drive folder, or any of them together.
+   * When the automation asks for a kind of file, only those.
+   */
+  | { type: 'save-files'; local?: string; disk?: string; drive?: DriveFolder }
+  /** Sets a reminder for the date the update gives, or the next morning when it gives none. */
+  | { type: 'reminder' }
+  /** Puts the date the update gives on Google Calendar. */
+  | { type: 'calendar' }
+  /** The assistant looks into the problem and has its findings ready on the card. */
+  | { type: 'troubleshoot' }
+
+/**
+ * A recipe run on every new update: when the update is one of `is` (any kind, if empty) and
+ * has all of `has`, the actions are carried out, each at most once for an update.
+ */
+export interface Automation {
+  id: string
+  name: string
+  enabled: boolean
+  is: UpdateKind[]
+  has: UpdateHas[]
+  actions: AutomationAction[]
+  createdAt: number
+}
+
+export type AutomationInput = Omit<Automation, 'id' | 'createdAt'>
+
+/** Something an automation did, or could not do, for the Automation tab's record. */
+export interface AutomationRun {
+  at: number
+  /** The automation's name. */
+  automation: string
+  /** The update's title. */
+  update: string
+  /** What happened, as a sentence. */
+  summary: string
+  failed: boolean
 }
 
 export interface DriveFolder {
@@ -695,6 +853,15 @@ export interface FeedCard {
    * Google Drive or saved to the knowledge base of the card's project. Empty when it has none; missing on a card not yet looked at.
    */
   attachments?: EmailAttachment[]
+  /** What the update is, when that could be worked out. */
+  kind?: UpdateKind
+  /**
+   * The date the update is about: when a payment is due or a meeting starts. In the user's own
+   * time zone, as YYYY-MM-DD or YYYY-MM-DDTHH:MM; `end` only for a meeting.
+   */
+  when?: { at: string; end?: string }
+  /** What automations did with the update, one line each. */
+  automated?: string[]
   /** The project the card is about, worked out by the app or set by the user. */
   projectId?: string
   /** Set once the card has been looked at for a project, so it is not asked about again. */
@@ -1171,6 +1338,38 @@ export interface Api {
       attachmentId: string,
       projectId: string
     ): Promise<{ name: string; projectId: string }>
+    /**
+     * Copies an attachment listed on an email card into one of the user's folders in the Files
+     * tab, remembering the email it came from. `folderPath` is the folder's `path`.
+     */
+    saveToFiles(
+      cardId: string,
+      attachmentId: string,
+      folderPath: string
+    ): Promise<{ name: string; folder: string }>
+  }
+  /** The Automation tab: recipes run on new updates. */
+  automations: {
+    list(): Promise<Automation[]>
+    /** Makes a recipe, or with an id changes one. Refuses one that repeats another. */
+    save(id: string | null, input: AutomationInput): Promise<Automation>
+    remove(id: string): Promise<void>
+    /** What the recipes did lately, newest first. */
+    runs(): Promise<AutomationRun[]>
+  }
+  /** The Files tab: every file the app keeps itself. Changes arrive through `projects.onChanged`. */
+  library: {
+    /** What is in a folder; the empty path is the top level. */
+    list(path: string): Promise<LibraryListing>
+    addFolder(name: string): Promise<LibraryFolder>
+    renameFolder(path: string, name: string): Promise<void>
+    /** Deletes one of the user's folders with the files in it. */
+    removeFolder(path: string): Promise<void>
+    /** Copies files into one of the user's folders: those at `paths`, or picked in a dialog. */
+    addFiles(folderPath: string, paths?: string[]): Promise<KnowledgeAdded>
+    open(kind: LibraryFile['kind'], id: string): Promise<void>
+    /** Deletes the app's copy of a file, wherever it is kept. */
+    remove(kind: LibraryFile['kind'], id: string): Promise<void>
   }
   drive: {
     /** The folders directly inside a Drive folder, by name. Without an id: the top of My Drive. */

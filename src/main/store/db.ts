@@ -24,6 +24,9 @@ import type {
   NewBookmark,
   NewReminder,
   NewTodo,
+  Automation,
+  AutomationRun,
+  EmailSource,
   Project,
   ProjectFeature,
   ReadArticle,
@@ -247,9 +250,316 @@ function open(): DatabaseSync {
       db.exec(`ALTER TABLE ${table} ADD COLUMN project_id TEXT`)
     }
   }
+  // Added when tickets saved from Trello began to bring their files.
+  const attachmentColumns = db.prepare('PRAGMA table_info(board_attachments)').all() as {
+    name: string
+  }[]
+  if (!attachmentColumns.some((c) => c.name === 'trello_id')) {
+    // The attachment's id on Trello, for a file that came with a card; null for any other.
+    db.exec('ALTER TABLE board_attachments ADD COLUMN trello_id TEXT')
+  }
   migrateTickets(db)
   migrateTodoLists(db)
+  migrateLibrary(db)
+  migrateAutomations(db)
   return db
+}
+
+/** The folders the Files tab starts with. They can be renamed and deleted like any other. */
+const FIRST_FOLDERS = ['Invoices', 'Receipts']
+
+/**
+ * The Files tab: folders of the user's own and the files in them, and for a file saved from an
+ * email (here or into a knowledge base) the email it came from.
+ */
+function migrateLibrary(db: DatabaseSync): void {
+  const first = !db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'library_folders'").get()
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS library_folders (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    -- The files themselves are in the app's folder.
+    CREATE TABLE IF NOT EXISTS library_files (
+      id TEXT PRIMARY KEY,
+      folder_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      bytes INTEGER NOT NULL,
+      added_at INTEGER NOT NULL,
+      source TEXT                   -- the EmailSource as JSON, for a file saved from an email
+    );
+    CREATE INDEX IF NOT EXISTS library_files_folder ON library_files (folder_id);
+  `)
+  if (first) {
+    for (const [i, name] of FIRST_FOLDERS.entries()) {
+      db.prepare('INSERT INTO library_folders (id, name, created_at) VALUES (?, ?, ?)').run(
+        randomUUID(),
+        name,
+        Date.now() + i
+      )
+    }
+  }
+  const columns = db.prepare('PRAGMA table_info(project_files)').all() as { name: string }[]
+  if (!columns.some((c) => c.name === 'source')) {
+    db.exec('ALTER TABLE project_files ADD COLUMN source TEXT') // as in library_files
+  }
+}
+
+/** Recipes run on new updates, and what each has done so that nothing is done twice. */
+function migrateAutomations(db: DatabaseSync): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS automations (
+      id TEXT PRIMARY KEY,
+      created_at INTEGER NOT NULL,
+      data TEXT NOT NULL            -- the Automation, as JSON
+    );
+    -- One row for each thing done to an update. The key makes a second attempt a no-op,
+    -- whichever recipe asks for it.
+    CREATE TABLE IF NOT EXISTS automation_done (
+      card_key TEXT NOT NULL,       -- the update, as in feed.key
+      action_key TEXT NOT NULL,     -- what was done, e.g. reminder or save:local:<folder>:<file>
+      at INTEGER NOT NULL,
+      automation TEXT NOT NULL,     -- the recipe's name then
+      title TEXT NOT NULL,          -- the update's title then
+      summary TEXT NOT NULL,        -- what happened; empty while it is under way
+      failed INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (card_key, action_key)
+    );
+  `)
+}
+
+export function listAutomations(): Automation[] {
+  const rows = open().prepare('SELECT data FROM automations ORDER BY created_at').all() as {
+    data: string
+  }[]
+  return rows.map((r) => JSON.parse(r.data) as Automation)
+}
+
+export function saveAutomation(automation: Automation): void {
+  open()
+    .prepare(
+      `INSERT INTO automations (id, created_at, data) VALUES (?, ?, ?)
+       ON CONFLICT (id) DO UPDATE SET data = excluded.data`
+    )
+    .run(automation.id, automation.createdAt, JSON.stringify(automation))
+  record('automation.saved', `Saved the automation "${automation.name}"`, automation)
+}
+
+export function removeAutomation(id: string): void {
+  const automation = listAutomations().find((a) => a.id === id)
+  if (!automation) return
+  open().prepare('DELETE FROM automations WHERE id = ?').run(id)
+  record('automation.removed', `Deleted the automation "${automation.name}"`, automation)
+}
+
+/**
+ * Claims one action on one update. False when it has been claimed before, by any recipe: the
+ * action is then not carried out again.
+ */
+export function claimAutomation(
+  cardKey: string,
+  actionKey: string,
+  automation: string,
+  title: string
+): boolean {
+  const result = open()
+    .prepare(
+      `INSERT OR IGNORE INTO automation_done (card_key, action_key, at, automation, title, summary)
+       VALUES (?, ?, ?, ?, ?, '')`
+    )
+    .run(cardKey, actionKey, Date.now(), automation, title)
+  return result.changes > 0
+}
+
+/** Says how a claimed action went. */
+export function finishAutomation(
+  cardKey: string,
+  actionKey: string,
+  summary: string,
+  failed = false
+): void {
+  open()
+    .prepare(
+      'UPDATE automation_done SET summary = ?, failed = ?, at = ? WHERE card_key = ? AND action_key = ?'
+    )
+    .run(summary, failed ? 1 : 0, Date.now(), cardKey, actionKey)
+  record(failed ? 'automation.failed' : 'automation.ran', summary, { cardKey, actionKey })
+}
+
+export function automationRuns(limit = 40): AutomationRun[] {
+  const rows = open()
+    .prepare(
+      `SELECT at, automation, title, summary, failed FROM automation_done
+       WHERE summary != '' ORDER BY at DESC LIMIT ?`
+    )
+    .all(limit) as {
+    at: number
+    automation: string
+    title: string
+    summary: string
+    failed: number
+  }[]
+  return rows.map((r) => ({
+    at: r.at,
+    automation: r.automation,
+    update: r.title,
+    summary: r.summary,
+    failed: r.failed === 1
+  }))
+}
+
+const toEmail = (source: string | null): EmailSource | undefined => {
+  if (!source) return undefined
+  try {
+    return JSON.parse(source) as EmailSource
+  } catch {
+    return undefined
+  }
+}
+
+export interface StoredLibraryFolder {
+  id: string
+  name: string
+  files: number
+}
+
+export interface StoredLibraryFile {
+  id: string
+  folderId: string
+  name: string
+  bytes: number
+  addedAt: number
+  email?: EmailSource
+}
+
+/** The user's folders in the Files tab, by name, each with how many files it holds. */
+export function listLibraryFolders(): StoredLibraryFolder[] {
+  return open()
+    .prepare(
+      `SELECT d.id, d.name, (SELECT count(*) FROM library_files f WHERE f.folder_id = d.id) AS files
+       FROM library_folders d ORDER BY d.name COLLATE NOCASE`
+    )
+    .all() as unknown as StoredLibraryFolder[]
+}
+
+export function addLibraryFolder(name: string): StoredLibraryFolder {
+  const id = randomUUID()
+  open()
+    .prepare('INSERT INTO library_folders (id, name, created_at) VALUES (?, ?, ?)')
+    .run(id, name, Date.now())
+  record('files.folder-added', `Made the folder "${name}" in Files`, { id, name })
+  return { id, name, files: 0 }
+}
+
+export function renameLibraryFolder(id: string, name: string): void {
+  open().prepare('UPDATE library_folders SET name = ? WHERE id = ?').run(name, id)
+  record('files.folder-renamed', `Renamed a folder in Files to "${name}"`, { id, name })
+}
+
+/** Forgets a folder and the files in it. The files themselves are deleted by the caller. */
+export function removeLibraryFolder(id: string): void {
+  const folder = listLibraryFolders().find((f) => f.id === id)
+  if (!folder) return
+  open().prepare('DELETE FROM library_files WHERE folder_id = ?').run(id)
+  open().prepare('DELETE FROM library_folders WHERE id = ?').run(id)
+  record('files.folder-removed', `Deleted the folder "${folder.name}" from Files`, folder)
+}
+
+interface LibraryFileRow {
+  id: string
+  folder_id: string
+  name: string
+  bytes: number
+  added_at: number
+  source: string | null
+}
+
+const toLibraryFile = (r: LibraryFileRow): StoredLibraryFile => ({
+  id: r.id,
+  folderId: r.folder_id,
+  name: r.name,
+  bytes: r.bytes,
+  addedAt: r.added_at,
+  email: toEmail(r.source)
+})
+
+/** The files in one of the user's folders, newest first. */
+export function listLibraryFiles(folderId: string): StoredLibraryFile[] {
+  const rows = open()
+    .prepare('SELECT * FROM library_files WHERE folder_id = ? ORDER BY added_at DESC, name')
+    .all(folderId) as unknown as LibraryFileRow[]
+  return rows.map(toLibraryFile)
+}
+
+export function getLibraryFile(id: string): StoredLibraryFile | undefined {
+  const row = open().prepare('SELECT * FROM library_files WHERE id = ?').get(id) as
+    LibraryFileRow | undefined
+  return row && toLibraryFile(row)
+}
+
+export function addLibraryFile(file: StoredLibraryFile, folderName: string): void {
+  open()
+    .prepare(
+      `INSERT INTO library_files (id, folder_id, name, bytes, added_at, source)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    )
+    .run(
+      file.id,
+      file.folderId,
+      file.name,
+      file.bytes,
+      file.addedAt,
+      file.email ? JSON.stringify(file.email) : null
+    )
+  record(
+    'files.added',
+    file.email
+      ? `Saved "${file.name}" to ${folderName} in Files from the email: ${file.email.subject}`
+      : `Added "${file.name}" to ${folderName} in Files`,
+    file
+  )
+}
+
+export function removeLibraryFile(id: string): StoredLibraryFile | undefined {
+  const file = getLibraryFile(id)
+  if (!file) return undefined
+  open().prepare('DELETE FROM library_files WHERE id = ?').run(id)
+  record('files.removed', `Deleted "${file.name}" from Files`, file)
+  return file
+}
+
+/** How many files the app keeps for each project: its knowledge base and its tickets' files. */
+export function projectFileCounts(): Map<string, number> {
+  const rows = open()
+    .prepare(
+      `SELECT project_id, count(*) AS files FROM (
+         SELECT project_id FROM project_files
+         UNION ALL
+         SELECT t.project_id FROM board_attachments a JOIN board_tickets t ON t.id = a.ticket_id
+       ) GROUP BY project_id`
+    )
+    .all() as { project_id: string; files: number }[]
+  return new Map(rows.map((r) => [r.project_id, r.files]))
+}
+
+/** The files on the tickets of a project's board, each with its ticket's title, newest first. */
+export function projectAttachments(
+  projectId: string
+): { id: string; name: string; bytes: number; addedAt: number; ticket: string }[] {
+  return open()
+    .prepare(
+      `SELECT a.id, a.name, a.bytes, a.added_at AS addedAt, t.title AS ticket
+       FROM board_attachments a JOIN board_tickets t ON t.id = a.ticket_id
+       WHERE t.project_id = ? ORDER BY a.added_at DESC`
+    )
+    .all(projectId) as {
+    id: string
+    name: string
+    bytes: number
+    addedAt: number
+    ticket: string
+  }[]
 }
 
 /** The name of the list of tasks every project starts with. */
@@ -1196,6 +1506,21 @@ export function addTicket(list: StoredList, title: string, description?: string)
   return ticket
 }
 
+/** The app's id for the ticket saved from this Trello card, if it has it. */
+export function trelloTicketId(trelloId: string): string | undefined {
+  const row = open().prepare('SELECT id FROM board_tickets WHERE trello_id = ?').get(trelloId) as
+    { id: string } | undefined
+  return row?.id
+}
+
+/**
+ * Rewrites a ticket's description without it counting as a change by anyone: used when a
+ * picture of a card saved from Trello arrives and the description starts showing the copy.
+ */
+export function relinkTicketDescription(id: string, description: string): void {
+  open().prepare('UPDATE board_tickets SET description = ? WHERE id = ?').run(description, id)
+}
+
 /** Changes a ticket's title or description; null clears the description. */
 export function updateTicket(
   id: string,
@@ -1247,7 +1572,12 @@ export function moveTicket(id: string, listId: string, index: number): boolean {
  * and, if it was in another list or project, moved to the end of this one. Returns whether the
  * app already had it.
  */
-export function saveTrelloTicket(list: StoredList, card: ExportedTicket): boolean {
+export function saveTrelloTicket(
+  list: StoredList,
+  card: ExportedTicket,
+  /** The ticket's description: the card's, made ready for the app (projects/trello.ts). */
+  description: string | undefined
+): boolean {
   const db = open()
   const now = Date.now()
   const had = db
@@ -1266,7 +1596,7 @@ export function saveTrelloTicket(list: StoredList, card: ExportedTicket): boolea
         list.id,
         ticketIds(list.id).length,
         card.title,
-        card.description ?? null,
+        description ?? null,
         now,
         now,
         card.id,
@@ -1282,7 +1612,7 @@ export function saveTrelloTicket(list: StoredList, card: ExportedTicket): boolea
       list.projectId,
       list.id,
       card.title,
-      card.description ?? null,
+      description ?? null,
       now,
       now,
       JSON.stringify(card),
@@ -1318,6 +1648,8 @@ export interface StoredAttachment {
   name: string
   bytes: number
   addedAt: number
+  /** The attachment's id on Trello, for a file that came with a card saved from there. */
+  trelloId?: string
 }
 
 interface AttachmentRow {
@@ -1326,6 +1658,7 @@ interface AttachmentRow {
   name: string
   bytes: number
   added_at: number
+  trello_id: string | null
 }
 
 const toAttachment = (r: AttachmentRow): StoredAttachment => ({
@@ -1333,7 +1666,8 @@ const toAttachment = (r: AttachmentRow): StoredAttachment => ({
   ticketId: r.ticket_id,
   name: r.name,
   bytes: r.bytes,
-  addedAt: r.added_at
+  addedAt: r.added_at,
+  trelloId: r.trello_id ?? undefined
 })
 
 export const ticketExists = (id: string): boolean =>
@@ -1368,9 +1702,10 @@ export function getAttachment(id: string): StoredAttachment | undefined {
 export function addAttachment(file: StoredAttachment): void {
   open()
     .prepare(
-      'INSERT INTO board_attachments (id, ticket_id, name, bytes, added_at) VALUES (?, ?, ?, ?, ?)'
+      `INSERT INTO board_attachments (id, ticket_id, name, bytes, added_at, trello_id)
+       VALUES (?, ?, ?, ?, ?, ?)`
     )
-    .run(file.id, file.ticketId, file.name, file.bytes, file.addedAt)
+    .run(file.id, file.ticketId, file.name, file.bytes, file.addedAt, file.trelloId ?? null)
   record('ticket.attached', `Attached "${file.name}" to a ticket`, file)
 }
 
@@ -1397,13 +1732,15 @@ export interface StoredProjectFile {
   addedAt: number
   /** How many characters of text were read out of it. */
   chars: number
+  /** The email it was saved from, for one that came off an email card. */
+  email?: EmailSource
 }
 
 /** The files of one project's knowledge base, or of every project's, oldest first. */
 export function listProjectFiles(projectId?: string): StoredProjectFile[] {
   const rows = open()
     .prepare(
-      `SELECT id, project_id, name, bytes, added_at, length(text) AS chars FROM project_files
+      `SELECT id, project_id, name, bytes, added_at, length(text) AS chars, source FROM project_files
        ${projectId === undefined ? '' : 'WHERE project_id = ?'} ORDER BY added_at, name`
     )
     .all(...(projectId === undefined ? [] : [projectId])) as {
@@ -1413,6 +1750,7 @@ export function listProjectFiles(projectId?: string): StoredProjectFile[] {
     bytes: number
     added_at: number
     chars: number
+    source: string | null
   }[]
   return rows.map((r) => ({
     id: r.id,
@@ -1420,7 +1758,8 @@ export function listProjectFiles(projectId?: string): StoredProjectFile[] {
     name: r.name,
     bytes: r.bytes,
     addedAt: r.added_at,
-    chars: r.chars
+    chars: r.chars,
+    email: toEmail(r.source)
   }))
 }
 
@@ -1437,9 +1776,18 @@ export function addProjectFile(
 ): void {
   open()
     .prepare(
-      'INSERT INTO project_files (id, project_id, name, bytes, text, added_at) VALUES (?, ?, ?, ?, ?, ?)'
+      `INSERT INTO project_files (id, project_id, name, bytes, text, added_at, source)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
     )
-    .run(file.id, file.projectId, file.name, file.bytes, file.text, file.addedAt)
+    .run(
+      file.id,
+      file.projectId,
+      file.name,
+      file.bytes,
+      file.text,
+      file.addedAt,
+      file.email ? JSON.stringify(file.email) : null
+    )
   record(
     'knowledge.added',
     `Added "${file.name}" to the knowledge base of the project "${projectTitle}"`,

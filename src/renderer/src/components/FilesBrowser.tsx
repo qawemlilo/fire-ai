@@ -779,6 +779,15 @@ export default function FilesBrowser(): React.JSX.Element {
   // The tree starts at what is shared as it stands; rules inside those show within them.
   const roots = grants.filter((g) => !isRule(g, grants) && g.permissions.includes('read'))
 
+  // The first time My Computer is opened it shows the first shared folder: unfolded in the
+  // tree, with what it holds listed beside it. After that, whatever was last picked stays.
+  const first = roots.find((g) => g.folder !== false)?.path
+  useEffect(() => {
+    if (!first || useApp.getState().fileSelected) return
+    useApp.getState().selectFile({ path: first, folder: true })
+    useTree.getState().expand(first)
+  }, [first])
+
   const stage: Stage = async (ops) => {
     const result = await window.api.files.stage(ops)
     // A refusal of the only change asked for is the answer to whoever asked.

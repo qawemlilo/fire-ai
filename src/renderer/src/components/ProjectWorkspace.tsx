@@ -598,6 +598,7 @@ function Knowledge({ project }: { project: ProjectView }): React.JSX.Element {
                       <span className="block text-[12.5px] text-muted">
                         {fileSize(f.bytes)} · {ago(f.addedAt)}
                         {f.chars === 0 && ' · no text the assistant can read'}
+                        {f.email && ` · from the email “${f.email.subject}”`}
                       </span>
                     </span>
                   </button>

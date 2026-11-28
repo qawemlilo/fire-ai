@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { getModel, providerSearches, providerSearchTool } from '../../ai/providers'
 import { clip, defineTool, type ToolRecord } from '../../ai/tooldef'
 import { getSecret } from '../../store/secrets'
+import { pdfText } from '../../pdf'
 import { htmlToText } from '../google/gmail'
 
 // Web search has two ways to run. With a Tavily key it goes to Tavily. Without one it uses the
@@ -57,6 +58,58 @@ export function isPrivateHost(host: string): boolean {
   )
 }
 
+const MAX_PDF_BYTES = 50_000_000
+const MAX_PDF_TEXT = 40_000
+
+/** Servers often send PDFs as a plain download, so the file's first bytes are checked too. */
+const isPdf = (type: string, data: ArrayBuffer): boolean =>
+  /application\/(x-)?pdf/i.test(type) ||
+  new TextDecoder('latin1').decode(data.slice(0, 1024)).includes('%PDF-')
+
+/** Returns as many whole pages of a fetched PDF's text, from `fromPage`, as fit. */
+async function readPdf(url: string, data: ArrayBuffer, fromPage: number): Promise<unknown> {
+  if (data.byteLength > MAX_PDF_BYTES) {
+    throw new Error('This PDF is too large to read here (over 50 MB).')
+  }
+  let doc
+  try {
+    doc = await pdfText(data, fromPage)
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err)
+    throw new Error(
+      /password/i.test(reason)
+        ? 'This PDF is password-protected and cannot be read.'
+        : `This PDF could not be read: ${reason}`
+    )
+  }
+  const plural = doc.totalPages === 1 ? '' : 's'
+  if (doc.pages.length === 0) {
+    throw new Error(`There is no page ${fromPage}; the PDF has ${doc.totalPages} page${plural}.`)
+  }
+  const parts: string[] = []
+  let length = 0
+  let lastPage = fromPage - 1
+  for (const p of doc.pages) {
+    // Always give at least one page, cut if it alone is too long.
+    if (parts.length > 0 && length + p.text.length > MAX_PDF_TEXT) break
+    parts.push(`--- Page ${p.page} ---\n${clip(p.text, MAX_PDF_TEXT)}`)
+    length += p.text.length
+    lastPage = p.page
+  }
+  return {
+    url,
+    totalPages: doc.totalPages,
+    pages: `${fromPage}-${lastPage}`,
+    text: parts.join('\n\n'),
+    note:
+      length === 0
+        ? 'These pages hold no text. The PDF is probably a scan (pictures of pages), which cannot be read here.'
+        : lastPage < doc.totalPages
+          ? `Stopped at page ${lastPage} to keep this short. Call again with fromPage ${lastPage + 1} for more.`
+          : undefined
+  }
+}
+
 interface TavilyResult {
   title: string
   url: string
@@ -92,8 +145,12 @@ export const webTools: ToolRecord = {
   }),
 
   web_fetch: defineTool({
-    description: 'Fetch a public web page and return its readable text.',
-    input: z.object({ url: z.string().url() }),
+    description:
+      'Fetch a public web page or PDF document and return its readable text. A long PDF comes back a run of pages at a time: pass fromPage to continue where the last call stopped.',
+    input: z.object({
+      url: z.string().url(),
+      fromPage: z.number().int().min(1).default(1).describe('PDFs only: the page to start from.')
+    }),
     label: (i) => `Reading ${new URL(i.url).hostname}`,
     run: async (i) => {
       const url = new URL(i.url)
@@ -102,12 +159,23 @@ export const webTools: ToolRecord = {
       }
       const res = await fetch(url, {
         headers: { 'User-Agent': 'Mozilla/5.0 (compatible; desktop-assistant)' },
-        signal: AbortSignal.timeout(20_000)
+        signal: AbortSignal.timeout(30_000)
       })
       if (!res.ok) throw new Error(`The page returned ${res.status}.`)
       const type = res.headers.get('content-type') ?? ''
+      if (Number(res.headers.get('content-length') ?? 0) > MAX_PDF_BYTES) {
+        throw new Error('This is too large to read here (over 50 MB).')
+      }
+      const data = await res.arrayBuffer()
+      if (isPdf(type, data)) return readPdf(res.url, data, i.fromPage)
       if (!/text|json|xml/.test(type)) throw new Error(`Cannot read content of type ${type}.`)
-      const raw = await res.text()
+      let raw: string
+      try {
+        raw = new TextDecoder(/charset=["']?([\w-]+)/i.exec(type)?.[1] ?? 'utf-8').decode(data)
+      } catch {
+        // An encoding name this machine does not know.
+        raw = new TextDecoder().decode(data)
+      }
       return { url: res.url, text: clip(type.includes('html') ? htmlToText(raw) : raw) }
     }
   })

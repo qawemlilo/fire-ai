@@ -786,7 +786,9 @@ export default function Settings(): React.JSX.Element {
                     <span className="font-medium">Skip newsletters</span>
                     <span className="mt-0.5 block text-xs leading-snug text-muted">
                       No cards for mail sent to a list of subscribers: newsletters, digests, mailing
-                      lists and most automated notifications. They stay in Gmail untouched.
+                      lists and most automated notifications. Invoices, receipts and security
+                      notices still get cards, and you can ask the assistant to change how a sender
+                      is sorted. Skipped mail stays in Gmail untouched.
                     </span>
                   </span>
                 </label>

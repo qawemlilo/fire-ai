@@ -30,7 +30,7 @@ interface State {
   activeId: string | null
   /** The open chat's own messages. Update cards are not part of them. */
   items: ChatItem[]
-  /** Which tab the right column shows: the update cards or the open chat. */
+  /** Which tab the right column shows: the update cards, the open chat or the files the app keeps. */
   tab: Tab
   /** Update cards waiting to be acted on or dismissed, oldest first. */
   feed: FeedCard[]
@@ -140,7 +140,6 @@ interface State {
   loadFiles(): Promise<void>
   /** Opens the file manager, on the tab given or the one last shown. */
   openFiles(tab?: FilesTab, select?: { path: string; folder: boolean }): void
-  closeFiles(): void
   setFilesTab(tab: FilesTab): void
   selectFile(selected: { path: string; folder: boolean } | null): void
   /** Files an update card under a project, or under none. */
@@ -182,7 +181,7 @@ interface State {
   removeTodo(id: string): Promise<void>
 }
 
-export type Tab = 'updates' | 'chat'
+export type Tab = 'updates' | 'chat' | 'files' | 'automation'
 export type ProjectTab =
   'todos' | 'board' | 'shopping' | 'updates' | 'chat' | 'knowledge' | 'github' | 'settings'
 
@@ -444,7 +443,6 @@ export const useApp = create<State>((set, get) => ({
       ...noPanel
     }))
   },
-  closeFiles: () => set({ filesOpen: false, ...noPanel }),
   setFilesTab: (filesTab) => set({ filesTab, ...noPanel }),
   selectFile: (fileSelected) => set({ fileSelected }),
 

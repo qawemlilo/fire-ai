@@ -1,6 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
-  ArrowLeft,
   ArrowRight,
   Check,
   Copy,
@@ -22,7 +21,7 @@ import {
 } from '../../../shared/types'
 import { isRule, nameOf, parentOf, PERMISSION_LABELS, problem, short } from '../files'
 import { type FilesTab, useApp } from '../store'
-import { Composer, Item, Panels, type Row } from './Chat'
+import { Composer, Item, MainTabs, Panels, type Row } from './Chat'
 import FilesBrowser from './FilesBrowser'
 import FilesScripts from './FilesScripts'
 import FilesSettings from './FilesSettings'
@@ -515,7 +514,6 @@ function TabButton(props: {
 
 export default function FilesWorkspace(): React.JSX.Element {
   const tab = useApp((s) => s.filesTab)
-  const close = useApp((s) => s.closeFiles)
   const openSettings = useApp((s) => s.toggleSettings)
   const staged = useApp((s) => s.fileOps.length)
   const scripts = useApp((s) => s.fileScripts.length)
@@ -523,15 +521,9 @@ export default function FilesWorkspace(): React.JSX.Element {
   return (
     <main className="relative flex min-h-0 min-w-0 flex-col">
       <header className="drag flex h-14 shrink-0 items-center gap-2 px-5">
-        <button
-          className={headerButton}
-          onClick={close}
-          aria-label="Back to updates and chat"
-          title="Back to updates and chat"
-        >
-          <ArrowLeft size={16} />
-        </button>
-        <h1 className="min-w-0 flex-1 truncate text-[17px] font-semibold">My Computer</h1>
+        <MainTabs />
+        <h1 className="sr-only">My Computer</h1>
+        <span className="min-w-0 flex-1" />
         <button
           className={headerButton}
           onClick={() => openSettings(true)}

@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
-import Markdown from 'react-markdown'
+import Markdown, { defaultUrlTransform } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
   AlignLeft,
@@ -17,6 +17,7 @@ import {
   Plus,
   Quote,
   Trash2,
+  ImageOff,
   X
 } from 'lucide-react'
 import {
@@ -186,12 +187,46 @@ function TicketCard(props: {
   )
 }
 
-/** Markdown as the app shows it: links open in the browser. */
+/**
+ * A picture in a description. One that cannot be shown (a picture on Trello that only someone
+ * signed in there can open, or one deleted there) says so in place of a broken picture.
+ */
+function Picture(props: { src?: string; alt?: string }): React.JSX.Element {
+  const [failed, setFailed] = useState(false)
+  if (failed || !props.src) {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-[10px] bg-surface px-2.5 py-1.5 text-[13px] text-muted">
+        <ImageOff size={14} className="shrink-0" />
+        {props.alt ? `${props.alt} is not available` : 'Picture not available'}
+      </span>
+    )
+  }
+  return (
+    <img
+      src={props.src}
+      alt={props.alt ?? ''}
+      className="max-h-96 rounded-[10px]"
+      draggable={false}
+      onError={() => setFailed(true)}
+    />
+  )
+}
+
+/**
+ * Markdown as the app shows it: links open in the browser, and a picture may be one of the
+ * ticket's own files (`attachment://file/<id>`), as in a description saved from Trello.
+ */
 const Rendered = ({ text }: { text: string }): React.JSX.Element => (
   <div className="reply prose selectable max-w-none">
     <Markdown
       remarkPlugins={[remarkGfm]}
-      components={{ a: (props) => <a {...props} target="_blank" rel="noreferrer" /> }}
+      urlTransform={(url) =>
+        /^attachment:\/\/file\/[0-9a-f-]{36}$/.test(url) ? url : defaultUrlTransform(url)
+      }
+      components={{
+        a: (props) => <a {...props} target="_blank" rel="noreferrer" />,
+        img: ({ src, alt }) => <Picture src={src} alt={alt} />
+      }}
     >
       {text}
     </Markdown>

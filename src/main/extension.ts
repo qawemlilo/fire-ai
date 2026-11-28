@@ -4,12 +4,14 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { z } from 'zod'
 import {
   EXTENSION_PORT,
+  type AttachmentResult,
   type ExtensionStatus,
   type FolderChoice,
   type ProjectChoice,
   type SaveResult,
   type TicketResult
 } from '../shared/extension'
+import { attachFromTrello, MAX_ATTACHMENT_BYTES } from './connectors/projects/attachments'
 import { fileTicket, projectChoices, TRELLO_ID } from './connectors/projects/tickets'
 import { bookmarksChanged, projectsChanged } from './feed'
 import { addBookmark, bookmarkUrl, listBookmarks } from './store/db'
@@ -49,19 +51,25 @@ function authorised(req: IncomingMessage): boolean {
   return Boolean(code && sent && timingSafeEqual(digest(sent), digest(code)))
 }
 
-async function body(req: IncomingMessage, limit = MAX_BODY): Promise<unknown> {
-  if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) {
-    throw new Refusal(415, 'Send JSON.')
-  }
+/** Everything a request sends, up to `limit` bytes. */
+async function bytes(req: IncomingMessage, limit: number, tooMuch: string): Promise<Buffer> {
   const chunks: Buffer[] = []
   let size = 0
   for await (const chunk of req as AsyncIterable<Buffer>) {
     size += chunk.length
-    if (size > limit) throw new Refusal(413, 'That is too much to save at once.')
+    if (size > limit) throw new Refusal(413, tooMuch)
     chunks.push(chunk)
   }
+  return Buffer.concat(chunks)
+}
+
+async function body(req: IncomingMessage, limit = MAX_BODY): Promise<unknown> {
+  if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) {
+    throw new Refusal(415, 'Send JSON.')
+  }
+  const sent = await bytes(req, limit, 'That is too much to save at once.')
   try {
-    return JSON.parse(Buffer.concat(chunks).toString('utf8'))
+    return JSON.parse(sent.toString('utf8'))
   } catch {
     throw new Refusal(400, 'That was not readable.')
   }
@@ -156,7 +164,22 @@ const ticketRequest = z.object({
           text: z.string().max(20_000)
         })
       )
-      .max(100)
+      .max(100),
+    attachments: z
+      .array(
+        z.object({
+          id: trelloId,
+          name: z.string().max(500),
+          url: z
+            .string()
+            .max(2000)
+            .regex(/^https?:\/\//),
+          bytes: z.number().optional(),
+          upload: z.boolean()
+        })
+      )
+      .max(200)
+      .optional()
   })
 })
 
@@ -173,6 +196,25 @@ function ticket(input: unknown): TicketResult {
   return result
 }
 
+/** One of a saved card's files, sent as it is: the ticket and the file are named in the address. */
+async function attachment(req: IncomingMessage, query: URLSearchParams): Promise<AttachmentResult> {
+  const ticketId = query.get('ticket') ?? ''
+  const fileId = query.get('attachment') ?? ''
+  if (!/^[0-9a-f-]{36}$/.test(ticketId) || !TRELLO_ID.test(fileId)) {
+    throw new Refusal(400, 'That was not a file FireAI can take.')
+  }
+  const sent = await bytes(req, MAX_ATTACHMENT_BYTES, 'That file is too large (over 40 MB).')
+  if (sent.length === 0) throw new Refusal(400, 'That file was empty.')
+  let added: boolean
+  try {
+    added = await attachFromTrello(ticketId, fileId, sent)
+  } catch (err) {
+    throw new Refusal(400, err instanceof Error ? err.message : String(err))
+  }
+  if (added) projectsChanged()
+  return { status: added ? 'attached' : 'exists' }
+}
+
 async function answer(req: IncomingMessage): Promise<unknown> {
   // Only requests addressed to this computer by number: a site that points its own name at
   // this machine gets nowhere.
@@ -182,7 +224,8 @@ async function answer(req: IncomingMessage): Promise<unknown> {
   if (!authorised(req)) {
     throw new Refusal(401, 'The pairing code does not match the one in FireAI’s settings.')
   }
-  const path = new URL(req.url ?? '/', 'http://127.0.0.1').pathname
+  const address = new URL(req.url ?? '/', 'http://127.0.0.1')
+  const path = address.pathname
   switch (`${req.method} ${path}`) {
     case 'GET /v1/status':
       return { app: 'FireAI', version: app.getVersion() }
@@ -194,6 +237,8 @@ async function answer(req: IncomingMessage): Promise<unknown> {
       return projectChoices() satisfies ProjectChoice[]
     case 'POST /v1/tickets':
       return ticket(await body(req, MAX_TICKET))
+    case 'POST /v1/tickets/attachment':
+      return attachment(req, address.searchParams)
     default:
       throw new Refusal(404, 'FireAI does not know that request.')
   }

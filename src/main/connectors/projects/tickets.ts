@@ -17,13 +17,15 @@ import {
   renameBoardList,
   saveTrelloTicket,
   ticketAttachments,
+  trelloTicketId,
   updateTicket,
   type StoredAttachment,
   type StoredList,
   type StoredTicket
 } from '../../store/db'
 import { getSecret, setSecret } from '../../store/secrets'
-import { isPicture } from './attachments'
+import { isPicture, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS } from './attachments'
+import { describeCard } from './trello'
 
 // Project management: every project has a board of lists (To Do, In Progress, Done to begin
 // with), and tickets in them. All of it is the app's own data, so it works with no connection.
@@ -167,8 +169,26 @@ export function fileTicket(card: ExportedTicket, projectId: string, listId: stri
   if (!list || list.projectId !== project.id) {
     throw new Error(`That list is no longer on the board of ${project.title}.`)
   }
-  const had = saveTrelloTicket(list, card)
-  return { status: had ? 'updated' : 'saved', project: project.title, list: list.name }
+  // Files the app already has from this card, if it was saved before: the description's
+  // pictures point at those copies from the start.
+  const before = trelloTicketId(card.id)
+  const files = before ? ticketAttachments(before) : []
+  const had = saveTrelloTicket(list, card, describeCard(card, files))
+  const ticketId = trelloTicketId(card.id)
+  if (!ticketId) throw new Error('The ticket could not be saved.')
+  const have = new Set(files.map((f) => f.trelloId))
+  const room = Math.max(0, MAX_ATTACHMENTS - files.length)
+  return {
+    status: had ? 'updated' : 'saved',
+    project: project.title,
+    list: list.name,
+    ticketId,
+    // The card's files the app has no copy of yet, as many as the ticket has room for.
+    wanted: (card.attachments ?? [])
+      .filter((a) => a.upload && !have.has(a.id) && (a.bytes ?? 0) <= MAX_ATTACHMENT_BYTES)
+      .slice(0, room)
+      .map((a) => a.id)
+  }
 }
 
 /** One of the project's tickets in full; for one saved from Trello, with its checklists, members and comments as they stood then. */

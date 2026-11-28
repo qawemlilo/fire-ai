@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import type { EmailAttachment, InboxEntry } from '../../../shared/types'
 import { clip, defineTool, type ToolRecord } from '../../ai/tooldef'
+import { sortMail } from '../../mailSort'
+import { getSettings } from '../../store/settings'
 import { gjson, googleStatus } from './auth'
 
 const API = 'https://gmail.googleapis.com/gmail/v1/users/me'
@@ -66,17 +68,27 @@ export async function searchMessages(query: string, max: number): Promise<InboxE
       )
     )
   )
-  return messages.map((m) => ({
-    id: m.id,
-    threadId: m.threadId,
-    from: header(m, 'From'),
-    subject: header(m, 'Subject') || '(no subject)',
-    snippet: m.snippet,
-    date: header(m, 'Date'),
-    unread: m.labelIds?.includes('UNREAD') ?? false,
-    // Bulk senders must offer this header; mail written by one person to another never has it.
-    ...(header(m, 'List-Unsubscribe') ? { newsletter: true } : {})
-  }))
+  const rules = getSettings().mailRules
+  return messages.map((m) => {
+    const from = header(m, 'From')
+    const subject = header(m, 'Subject')
+    const sorted = sortMail(
+      { from, subject, listUnsubscribe: header(m, 'List-Unsubscribe') },
+      rules
+    )
+    return {
+      id: m.id,
+      threadId: m.threadId,
+      from,
+      subject: subject || '(no subject)',
+      snippet: m.snippet,
+      date: header(m, 'Date'),
+      unread: m.labelIds?.includes('UNREAD') ?? false,
+      ...(sorted.newsletter ? { newsletter: true } : {}),
+      sorting: sorted.why,
+      ...(sorted.kind ? { kind: sorted.kind } : {})
+    }
+  })
 }
 
 /** The From header of one message. */
@@ -296,7 +308,7 @@ const mailFields = (m: z.infer<typeof mailInput>): { label: string; value: strin
 export const gmailTools: ToolRecord = {
   gmail_search: defineTool({
     description:
-      'Search the user\'s Gmail with Gmail search syntax (e.g. "is:unread newer_than:2d", "from:anna invoice"). Returns message summaries; use gmail_read_thread for full text.',
+      'Search the user\'s Gmail with Gmail search syntax (e.g. "is:unread newer_than:2d", "from:anna invoice"). Returns message summaries; use gmail_read_thread for full text. Each says whether the app sorts it as a newsletter (which get no update card while newsletters are skipped) and, in "sorting", why; mail_rules changes that.',
     input: z.object({
       query: z.string(),
       max: z.number().int().min(1).max(25).default(10)

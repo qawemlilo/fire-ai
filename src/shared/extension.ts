@@ -59,6 +59,21 @@ export interface ExportedTicket {
   checklists: { name: string; items: { name: string; done: boolean }[] }[]
   /** The latest comments, newest first. */
   comments: { at: string; by?: string; text: string }[]
+  /** What is attached to the card. Left out by an extension from before attachments were saved. */
+  attachments?: ExportedAttachment[]
+}
+
+/** Something attached to a Trello card: a file uploaded to it, or a link. */
+export interface ExportedAttachment {
+  /** The attachment's id on Trello. */
+  id: string
+  name: string
+  /** For a file, where Trello gives it to someone signed in; for a link, where it leads. */
+  url: string
+  /** A file's size, when Trello says. */
+  bytes?: number
+  /** A file uploaded to the card, which the app keeps a copy of; otherwise a link. */
+  upload: boolean
 }
 
 export interface TicketRequest {
@@ -80,6 +95,18 @@ export interface TicketResult {
   status: 'saved' | 'updated'
   project: string
   list: string
+  /** The ticket's id in the app, to send its files to. */
+  ticketId: string
+  /**
+   * Ids (on Trello) of the card's files the app does not have yet. The extension fetches each
+   * and sends it with `POST /v1/tickets/attachment`.
+   */
+  wanted: string[]
+}
+
+/** How one of a card's files fared. */
+export interface AttachmentResult {
+  status: 'attached' | 'exists'
 }
 
 /** A refusal, in words fit to show. */

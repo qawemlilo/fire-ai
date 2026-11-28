@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
+  ChevronDown,
   ChevronRight,
   BookPlus,
   CloudUpload,
@@ -10,8 +11,9 @@ import {
   TriangleAlert,
   X
 } from 'lucide-react'
-import type { DriveFolder, EmailAttachment, FeedCard } from '../../../shared/types'
+import type { DriveFolder, EmailAttachment, FeedCard, LibraryFolder } from '../../../shared/types'
 import { useApp } from '../store'
+import { openLibraryAt } from '../library'
 
 const message = (err: unknown): string =>
   (err instanceof Error ? err.message : String(err)).replace(
@@ -46,7 +48,8 @@ function lastPath(): DriveFolder[] {
  * Picks the Google Drive folder to save a file in: walk down from My Drive, or make a new
  * folder where you are. It opens where the last file was saved.
  */
-function FolderPicker(props: {
+export function FolderPicker(props: {
+  /** What is being saved, shown under the title. */
   fileName: string
   onClose: () => void
   onPick: (folder: DriveFolder) => void
@@ -273,10 +276,14 @@ type Progress =
   | { kind: 'downloaded'; path: string }
   | { kind: 'in-drive'; folder: string; url: string }
   | { kind: 'in-knowledge'; projectId: string; project: string }
+  | { kind: 'in-files'; folder: LibraryFolder }
   | { kind: 'failed'; text: string }
 
 const action =
   'flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[13px] font-medium hover:bg-line/60 disabled:opacity-45'
+
+const item =
+  'flex w-full items-center gap-2.5 rounded-[12px] px-3 py-2 text-left text-[14px] hover:bg-line/60 disabled:opacity-40'
 
 function AttachmentRow(props: {
   cardId: string
@@ -291,7 +298,31 @@ function AttachmentRow(props: {
   const driveConnected = useApp((s) => s.accounts?.google.connected ?? false)
   const [progress, setProgress] = useState<Progress | null>(null)
   const [picking, setPicking] = useState(false)
+  /** The user's folders in the Files tab, while the Save to menu is open. */
+  const [folders, setFolders] = useState<LibraryFolder[] | null>(null)
   const working = progress?.kind === 'working'
+
+  const chooseFolder = async (): Promise<void> => {
+    if (folders) return setFolders(null)
+    setProgress(null)
+    try {
+      const top = await window.api.library.list('')
+      setFolders(top.folders.filter((f) => f.kind === 'folder'))
+    } catch (err) {
+      setProgress({ kind: 'failed', text: message(err) })
+    }
+  }
+
+  const saveInFolder = async (folder: LibraryFolder): Promise<void> => {
+    setFolders(null)
+    setProgress({ kind: 'working', text: `Saving to ${folder.name}…` })
+    try {
+      await window.api.attachments.saveToFiles(cardId, file.id, folder.path)
+      setProgress({ kind: 'in-files', folder })
+    } catch (err) {
+      setProgress({ kind: 'failed', text: message(err) })
+    }
+  }
 
   const download = async (): Promise<void> => {
     setProgress({ kind: 'working', text: 'Downloading…' })
@@ -327,8 +358,14 @@ function AttachmentRow(props: {
     }
   }
 
+  /** Puts the menu away and does what was picked from it. */
+  const choose = (act: () => unknown): void => {
+    setFolders(null)
+    void act()
+  }
+
   return (
-    <li className="rounded-[var(--radius-tile)] bg-tile py-1.5 pr-1.5 pl-3.5">
+    <li className="relative rounded-[var(--radius-tile)] bg-tile py-1.5 pr-1.5 pl-3.5">
       <div className="flex flex-wrap items-center justify-end gap-x-1 gap-y-0.5">
         <span className="flex min-w-40 flex-1 items-center gap-2">
           <Paperclip size={14} className="shrink-0 text-muted" />
@@ -342,46 +379,75 @@ function AttachmentRow(props: {
         <button
           className={action}
           disabled={working}
-          aria-label={`Download ${file.name}`}
-          title="Save to your Downloads folder"
-          onClick={() => void download()}
+          aria-haspopup="menu"
+          aria-expanded={folders !== null}
+          aria-label={`Save ${file.name} to`}
+          onClick={() => void chooseFolder()}
         >
           <Download size={14} />
-          Download
+          Save to
+          <ChevronDown size={14} />
         </button>
-        <button
-          className={action}
-          disabled={working || !driveConnected}
-          aria-label={`Save ${file.name} to Google Drive`}
-          title="Choose a Google Drive folder to save it in"
-          onClick={() => setPicking(true)}
-        >
-          <CloudUpload size={14} />
-          Save to Drive
-        </button>
-        {hasProjects && (
-          <button
-            className={`${action} max-w-60`}
-            disabled={working || !project}
-            aria-label={
-              project
-                ? `Save ${file.name} to the knowledge base of ${project.title}`
-                : `Save ${file.name} to a knowledge base: choose a project for this update first`
-            }
-            title={
-              project
-                ? `Add it to the knowledge base of ${project.title}`
-                : 'Choose a project for this update first'
-            }
-            onClick={() => void keep()}
-          >
-            <BookPlus size={14} className="shrink-0" />
-            <span className="truncate">
-              {project ? `Save to ${project.title} knowledge` : 'Save to knowledge'}
-            </span>
-          </button>
-        )}
       </div>
+      {folders && (
+        <>
+          <div className="fixed inset-0 z-10" onClick={() => setFolders(null)} />
+          <div
+            role="menu"
+            aria-label={`Where to save ${file.name}`}
+            className="absolute top-10 right-1.5 z-20 max-h-80 w-64 overflow-y-auto rounded-[18px] bg-surface p-1.5 shadow-card"
+            onKeyDown={(e) => e.key === 'Escape' && setFolders(null)}
+          >
+            <button role="menuitem" autoFocus className={item} onClick={() => choose(download)}>
+              <Download size={15} className="shrink-0 text-muted" />
+              Downloads
+            </button>
+            <button
+              role="menuitem"
+              className={item}
+              disabled={!driveConnected}
+              title={driveConnected ? undefined : 'Connect Google in Settings first'}
+              onClick={() => choose(() => setPicking(true))}
+            >
+              <CloudUpload size={15} className="shrink-0 text-muted" />
+              Google Drive…
+            </button>
+            {hasProjects && (
+              <button
+                role="menuitem"
+                className={item}
+                disabled={!project}
+                title={project ? undefined : 'Choose a project for this update first'}
+                onClick={() => choose(keep)}
+              >
+                <BookPlus size={15} className="shrink-0 text-muted" />
+                <span className="truncate">
+                  {project ? `${project.title} knowledge base` : 'Knowledge base'}
+                </span>
+              </button>
+            )}
+            <p className="mt-1 border-t border-line px-3 pt-2 pb-1 text-[12px] font-semibold tracking-wide text-muted uppercase">
+              Files
+            </p>
+            {folders.length === 0 && (
+              <p className="px-3 pb-2 text-[13px] text-muted">
+                No folders yet. Make one in the Files tab.
+              </p>
+            )}
+            {folders.map((folder) => (
+              <button
+                key={folder.path}
+                role="menuitem"
+                className={item}
+                onClick={() => void saveInFolder(folder)}
+              >
+                <Folder size={15} className="shrink-0 text-accent" />
+                <span className="truncate">{folder.name}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
       {progress && (
         <p className="mt-0.5 mb-1 pr-2 pl-[22px] text-[13px] text-muted" aria-live="polite">
           {progress.kind === 'working' && progress.text}
@@ -418,6 +484,17 @@ function AttachmentRow(props: {
               </button>
             </>
           )}
+          {progress.kind === 'in-files' && (
+            <>
+              Saved to {progress.folder.name}.{' '}
+              <button
+                className="font-medium text-accent hover:underline"
+                onClick={() => openLibraryAt(progress.folder.path, progress.folder.name)}
+              >
+                Show in Files
+              </button>
+            </>
+          )}
           {progress.kind === 'failed' && (
             <span className="selectable text-bad">Could not save it: {progress.text}</span>
           )}
@@ -431,8 +508,8 @@ function AttachmentRow(props: {
 }
 
 /**
- * The files attached to an email, each with Download, Save to Drive and, once there are
- * projects, Save to knowledge: into the knowledge base of the project the card is filed under.
+ * The files attached to an email, each with a Save to menu: Downloads, a Google Drive folder,
+ * the knowledge base of the project the card is filed under, or a folder of the Files tab.
  */
 export default function Attachments({ card }: { card: FeedCard }): React.JSX.Element | null {
   const projects = useApp((s) => s.projects)

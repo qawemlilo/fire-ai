@@ -24,44 +24,45 @@
 
 ## Folders
 
-| Path                                        | Role                                                                                                                                                                                      |
-| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/main/index.ts`                         | Window creation; links open in the browser, never in the app window                                                                                                                       |
-| `src/main/ipc.ts`                           | Every IPC handler, one per `Api` method                                                                                                                                                   |
-| `src/main/ai/providers.ts`                  | Provider table (name, recommended model) and model construction                                                                                                                           |
-| `src/main/ai/models.ts`                     | Fetches each provider's live model list for Settings, with a built-in fallback                                                                                                            |
-| `src/main/ai/chat.ts`                       | The chat turn: system prompt, tool loop, approval gate, persistence                                                                                                                       |
-| `src/main/ai/proactive.ts`                  | Head starts: the assistant beginning work on a new email by itself, in a chat of its own                                                                                                  |
-| `src/main/ai/tooldef.ts`                    | `ToolDef`, the shape every tool has                                                                                                                                                       |
-| `src/main/ai/attach.ts`                     | Files attached to a chat message: reading their text and writing it into the message for the model                                                                                        |
-| `src/main/monitor.ts`                       | Background checks on a timer; turns new mail, GitHub activity and upcoming events into update cards                                                                                       |
-| `src/main/feed.ts`                          | Signal that the set of update cards changed                                                                                                                                               |
-| `src/main/reminders.ts`                     | Makes reminders go off: email, system notification, update card                                                                                                                           |
-| `src/main/notify.ts`                        | System notifications; a click brings the window forward on the Updates tab                                                                                                                |
-| `src/main/connectors/`                      | One folder per account: sign-in, API calls, tools, panel data                                                                                                                             |
-| `src/main/connectors/projects/`             | Projects: checking and saving them, their chat tools, SSH to their servers, boards and tickets, filing update cards                                                                       |
-| `src/main/connectors/projects/local.ts`     | A project's git repository on this Mac (GitHub feature): listing, reading, searching, read-only git, writing a file                                                                       |
-| `src/main/connectors/projects/knowledge.ts` | A project's knowledge base: keeping files, reading out their text, indexing and searching it, its tools                                                                                   |
-| `src/main/connectors/projects/embed.ts`     | The embedding model that runs on this machine, for searching the knowledge base by meaning                                                                                                |
-| `src/renderer/src/components/Project*.tsx`  | A project's workspace in the right column, and the form for its settings                                                                                                                  |
-| `src/main/connectors/files/`                | My Computer, the file manager: what is shared and allowed (`access.ts`), file operations and the staged list (`ops.ts`), scripts (`scripts.ts`), the assistant's tools (`index.ts`)       |
-| `src/renderer/src/components/Files*.tsx`    | My Computer in the right column: tree and editor, staged changes, scripts, chat, access                                                                                                   |
-| `src/main/store/`                           | `settings.ts` (JSON), `secrets.ts` (encrypted), `db.ts` (SQLite)                                                                                                                          |
-| `src/main/extension.ts`                     | Takes pages and tickets sent from the Chrome extension: a server only this computer can reach, behind a pairing code                                                                      |
-| `src/shared/extension.ts`                   | What the app and the extension say to each other: the port and the shape of a save                                                                                                        |
-| `src/main/chromeWatch.ts`                   | Follows the bookmarks of the Chrome profiles chosen in Settings: reads Chrome's files when they change and carries the changes over                                                       |
-| `extensions/fire-ai-bookmarker/`            | The Chrome extension, with its own build (`npm run build:extensions`); not part of the packaged app                                                                                       |
-| `src/main/wallpapers.ts`                    | Wallpaper library, downloads, the user's own pictures, and the `wallpaper:` scheme that serves them                                                                                       |
-| `src/main/radio.ts`                         | Radio: the station directory, what is remembered (`radio.json`), the player's own window, and the `radio:` scheme that fetches a station's sound and logo                                 |
-| `src/main/podcasts.ts`                      | Podcasts in the radio: finding shows, reading their feeds, what is remembered (`podcasts.json`), and an episode's sound and picture for the `radio:` scheme                               |
-| `src/renderer/src/radio/`                   | The radio in the window: `store.ts` (shared state and the one audio element), `RadioScreen` (player and station list), `RadioBar` (the bar along the bottom), `RadioWindow`, and `skins/` |
-| `src/shared/themes.ts`                      | The built-in colour themes and how a theme becomes CSS variables                                                                                                                          |
-| `src/renderer/src/theme.ts`                 | Applies the chosen theme and wallpaper to the window                                                                                                                                      |
-| `src/renderer/src/store.ts`                 | UI state (Zustand) and the reducer for chat events                                                                                                                                        |
-| `src/renderer/src/components/`              | `Sidebar`, `Chat`, `Settings`, `Reader`, `ShoppingPanel`, `Attachments`                                                                                                                   |
-| `src/renderer/src/components/Landing.tsx`   | The landing screen: clock, headlines slideshow, calendar and weather over the whole window                                                                                                |
-| `src/renderer/src/glance.ts`                | What the cards and the landing screen share: loading panel data, clocks, how weather looks                                                                                                |
-| `src/renderer/src/assets/main.css`          | Colour tokens for light and dark, typography                                                                                                                                              |
+| Path                                                                        | Role                                                                                                                                                                                      |
+| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/main/index.ts`                                                         | Window creation; links open in the browser, never in the app window                                                                                                                       |
+| `src/main/ipc.ts`                                                           | Every IPC handler, one per `Api` method                                                                                                                                                   |
+| `src/main/ai/providers.ts`                                                  | Provider table (name, recommended model) and model construction                                                                                                                           |
+| `src/main/ai/models.ts`                                                     | Fetches each provider's live model list for Settings, with a built-in fallback                                                                                                            |
+| `src/main/ai/chat.ts`                                                       | The chat turn: system prompt, tool loop, approval gate, persistence                                                                                                                       |
+| `src/main/ai/proactive.ts`                                                  | Head starts: the assistant beginning work on a new email by itself, in a chat of its own                                                                                                  |
+| `src/main/ai/tooldef.ts`                                                    | `ToolDef`, the shape every tool has                                                                                                                                                       |
+| `src/main/ai/attach.ts`                                                     | Files attached to a chat message: reading their text and writing it into the message for the model                                                                                        |
+| `src/main/monitor.ts`                                                       | Background checks on a timer; turns new mail, GitHub activity and upcoming events into update cards                                                                                       |
+| `src/main/feed.ts`                                                          | Signal that the set of update cards changed                                                                                                                                               |
+| `src/main/reminders.ts`                                                     | Makes reminders go off: email, system notification, update card                                                                                                                           |
+| `src/main/notify.ts`                                                        | System notifications; a click brings the window forward on the Updates tab                                                                                                                |
+| `src/main/connectors/`                                                      | One folder per account: sign-in, API calls, tools, panel data                                                                                                                             |
+| `src/main/connectors/projects/`                                             | Projects: checking and saving them, their chat tools, SSH to their servers, boards and tickets, filing update cards                                                                       |
+| `src/main/connectors/projects/local.ts`                                     | A project's git repository on this Mac (GitHub feature): listing, reading, searching, read-only git, writing a file                                                                       |
+| `src/main/connectors/projects/knowledge.ts`                                 | A project's knowledge base: keeping files, reading out their text, indexing and searching it, its tools                                                                                   |
+| `src/main/connectors/projects/embed.ts`                                     | The embedding model that runs on this machine, for searching the knowledge base by meaning                                                                                                |
+| `src/renderer/src/components/Project*.tsx`                                  | A project's workspace in the right column, and the form for its settings                                                                                                                  |
+| `src/main/connectors/files/`                                                | My Computer, the file manager: what is shared and allowed (`access.ts`), file operations and the staged list (`ops.ts`), scripts (`scripts.ts`), the assistant's tools (`index.ts`)       |
+| `src/renderer/src/components/Files*.tsx`                                    | My Computer in the right column: tree and editor, staged changes, scripts, chat, access                                                                                                   |
+| `src/main/connectors/library.ts`, `src/renderer/src/components/Library.tsx` | The Files tab beside Updates and Chat: every file the app keeps itself, as folders (Projects with a folder per project, and the user's own)                                               |
+| `src/main/store/`                                                           | `settings.ts` (JSON), `secrets.ts` (encrypted), `db.ts` (SQLite)                                                                                                                          |
+| `src/main/extension.ts`                                                     | Takes pages and tickets sent from the Chrome extension: a server only this computer can reach, behind a pairing code                                                                      |
+| `src/shared/extension.ts`                                                   | What the app and the extension say to each other: the port and the shape of a save                                                                                                        |
+| `src/main/chromeWatch.ts`                                                   | Follows the bookmarks of the Chrome profiles chosen in Settings: reads Chrome's files when they change and carries the changes over                                                       |
+| `extensions/fire-ai-bookmarker/`                                            | The Chrome extension, with its own build (`npm run build:extensions`); not part of the packaged app                                                                                       |
+| `src/main/wallpapers.ts`                                                    | Wallpaper library, downloads, the user's own pictures, and the `wallpaper:` scheme that serves them                                                                                       |
+| `src/main/radio.ts`                                                         | Radio: the station directory, what is remembered (`radio.json`), the player's own window, and the `radio:` scheme that fetches a station's sound and logo                                 |
+| `src/main/podcasts.ts`                                                      | Podcasts in the radio: finding shows, reading their feeds, what is remembered (`podcasts.json`), and an episode's sound and picture for the `radio:` scheme                               |
+| `src/renderer/src/radio/`                                                   | The radio in the window: `store.ts` (shared state and the one audio element), `RadioScreen` (player and station list), `RadioBar` (the bar along the bottom), `RadioWindow`, and `skins/` |
+| `src/shared/themes.ts`                                                      | The built-in colour themes and how a theme becomes CSS variables                                                                                                                          |
+| `src/renderer/src/theme.ts`                                                 | Applies the chosen theme and wallpaper to the window                                                                                                                                      |
+| `src/renderer/src/store.ts`                                                 | UI state (Zustand) and the reducer for chat events                                                                                                                                        |
+| `src/renderer/src/components/`                                              | `Sidebar`, `Chat`, `Settings`, `Reader`, `ShoppingPanel`, `Attachments`                                                                                                                   |
+| `src/renderer/src/components/Landing.tsx`                                   | The landing screen: clock, headlines slideshow, calendar and weather over the whole window                                                                                                |
+| `src/renderer/src/glance.ts`                                                | What the cards and the landing screen share: loading panel data, clocks, how weather looks                                                                                                |
+| `src/renderer/src/assets/main.css`                                          | Colour tokens for light and dark, typography                                                                                                                                              |
 
 ## Themes and wallpaper
 
@@ -308,6 +309,21 @@ with the app, `src/shared/extension.ts`: the port and the types of what is sent.
   `fileTicket` in `projects/tickets.ts`, which puts it at the end of that list. A card is known
   by its Trello id (`board_tickets.trello_id`), so saving it again brings the same ticket up to
   date and, if another list was picked, moves it.
+- **A ticket's files and formatting**: the card comes with what is attached to it
+  (`ExportedAttachment`). `POST /v1/tickets` answers with the ticket's id and the files the app
+  has no copy of yet (`wanted`); the extension then sends each as it is to
+  `POST /v1/tickets/attachment?ticket=…&attachment=…`, and `attachFromTrello`
+  (`projects/attachments.ts`) keeps it with the ticket under the name the card gave. A file is
+  known by its Trello id (`board_attachments.trello_id`), so saving the card again sends only
+  what is new. Only Trello can give a card's files, and only to someone signed in, so the
+  extension fetches each inside the Trello page (`holdAttachment` in `page.ts`) and carries it
+  out in 3 MB pieces as base64 (`attachmentPart`), which is what Chrome can pass between a
+  page and an extension. The ticket's description is the card's Markdown made ready for the
+  app by `projects/trello.ts`: lines break where they did on Trello (two trailing spaces),
+  the made-up titles Trello gives pasted links go, pictures in the description are shown from
+  the kept files (`attachment://file/<id>`, which `Rendered` in `ProjectBoard.tsx` lets
+  through), and links attached to the card are listed under it. A description the user has
+  edited in the app is not rewritten when a picture arrives.
 - **The extension's side**: `src/api.ts` makes the requests; `popup.ts` is the toolbar button and
   keyboard shortcut (name, folder picker, Save); `background.ts` is the right-click entries: one
   saves to the folder last used and reports on the toolbar button, the other (shown on
@@ -485,10 +501,67 @@ shopping lists are kept and return when it is switched on again.
 - Deleting a project keeps its tasks, chats and cards, without a project, forgets its secrets
   and deletes the files of its knowledge base.
 
+## Automation tab
+
+Recipes the user writes (`Automation.tsx`, `tab: 'automation'`), run on every new update by
+`src/main/automation.ts`. A recipe (`Automation`, the `automations` table) says what the update
+**is** (any of `UPDATE_KINDS`; none means any), what it **has** (all of: a receipt, an invoice,
+a report, attachments) and its **actions**: save files (a folder of the Files tab, a folder on
+this Mac, a Google Drive folder, or any of them together), create a reminder, save to Google Calendar, troubleshoot.
+
+- **Saving to a folder on this Mac** (`disk` on the action, a full path): the user picks the
+  folder in the system's dialog (`files:chooseFolder`), so it needs no grant in My Computer ›
+  Access; only the app's own data is refused. The folder must exist when a file is saved (it is
+  not made again, so an unplugged disk fails with a line on the card). Nothing is overwritten: a
+  file of the same name and size counts as already saved, one of another size makes
+  `name (2).pdf`.
+- **What an update is** is worked out as it arrives. For email, `triage` in `monitor.ts` now
+  also answers `kind`, `date`, `end` and what each attached file is (the attachments are listed
+  before sorting, so their names go to the model); without the AI, `guessKind` and
+  `guessFileKind` go by words in the subject and the file names, and there is no date. A
+  calendar card is a `meeting-reminder`. GitHub cards have no kind. The card carries `kind`,
+  `when` and each attachment's `kind`.
+- **Running**: each check hands its new cards to `runAutomations`, which works through them in
+  the background, one update at a time. What was done is written on the card (`automated`,
+  shown with the card) and in `automation_done`, which the tab lists under Recently done.
+- **Nothing twice**: every action on an update is claimed first in `automation_done`, whose key
+  is the update and the action (`reminder`, `calendar`, `troubleshoot`,
+  `save:local:<folder>:<file>`, `save:drive:<folder>:<file>`) and not the recipe, so two recipes
+  asking for the same thing do it once, as does a repeated check or a restart. Each action also
+  looks for its own result: a file of the same name and size already in the folder (in Files or
+  on Drive), a reminder of the same title and time, an event starting at the same time whose
+  title the update's contains, a head start already under way on the card. A recipe that
+  matches and does exactly what another does is refused when saved.
+- **Troubleshoot** is a head start (`ai/proactive.ts`) with a fixed brief, so it runs with
+  read-only tools and shows as "See what I prepared". The general head starts of the
+  `proactive` setting still run as before.
+
+## Files tab
+
+The Files tab (`tab: 'files'`, `Library.tsx`) lists the files the app keeps in its own data
+folder. It is not My Computer, which reaches folders on the Mac that the user shared.
+
+- **Folders** are two levels deep and named by a `path` (`LibraryFolder`): the top level is the
+  empty path; `projects` holds one folder per project; `projects/<id>` lists that project's
+  knowledge base and the files on its tickets, which stay where they are kept
+  (`knowledge/`, `tickets/`) and are only listed; `folders/<id>` is a folder of the user's own
+  (`library_folders`, starting with Invoices and Receipts), whose files are copied to
+  `<userData>/library/<folderId>/<fileId>/<name>` (`library_files`).
+- **Where a file came from**: a file saved from an email card, into a folder (Save to Files,
+  `attachments:saveToFiles`) or into a knowledge base, keeps an `EmailSource` (subject, sender,
+  date, the Gmail link) in the `source` column of `library_files` or `project_files`. The tab
+  shows it under the file. Files saved from emails before this have none.
+- **Changes** are announced as `projects:changed`, which the tab already follows for the
+  projects' files. Opening and removing go through `library:open` and `library:remove`, which
+  hand a knowledge or ticket file to its own module.
+
 ## My Computer (the file manager)
 
-The My Computer card in the left column opens the file manager (`FilesWorkspace.tsx`), which takes the
-right column like a project's workspace (`filesOpen` in the UI state). Its tabs: Files (the shared
+The My Computer card in the left column and the My Computer tab at the top of the right column
+(`MainTabs` in `Chat.tsx`, after Updates, Chat, Files and Automation) open the file manager
+(`FilesWorkspace.tsx`), which takes the right column like a project's workspace (`filesOpen` in
+the UI state). Its header shows the same tabs with My Computer selected, so the others lead
+straight back. Its own tabs: Files (the shared
 folders as a tree; a file's text can be edited, a picture is shown; dragging something onto a
 folder in the tree, onto the open folder's pane or onto a folder in its list stages a move), Staged, Scripts, Chat and
 Access. The chat there is an ordinary chat; the file tools are offered in every chat outside a
@@ -593,10 +666,23 @@ How it works:
   `senderNames` in settings under the sender's origin key, written onto every pending card with
   that origin (`feed:rename`), and used for cards that arrive later. Requests the card sends to the
   assistant keep the name from the email itself.
-- **Skip newsletters** (Settings > Updates, on by default): mail carrying a `List-Unsubscribe`
-  header gets no card. Gmail's search has no operator for this, so the check fetches up to 40
-  messages' headers, drops those, records them as known and keeps the newest 20 of the rest. Their
-  text is never read or sent to the AI.
+- **Skip newsletters** (Settings > Updates, on by default): mail sorted as a newsletter gets no
+  card. Gmail's search has no operator for this, so the check fetches up to 40 messages' headers,
+  drops those, records them as known and keeps the newest 20 of the rest. Their text is never read
+  or sent to the AI.
+- **What a newsletter is** (`main/mailSort.ts`, from the From, Subject and `List-Unsubscribe`
+  headers only): mail carrying a `List-Unsubscribe` header, unless it is about the user's own
+  account. Invoices, receipts and security notices are often sent through the same bulk services
+  as newsletters, so such mail is kept when its subject has account wording (invoice, receipt,
+  statement, payment, order, booking, password, security alert…) or its sender's mailbox is one
+  like `billing@`, `accounts@` or `security@`; marketing wording in the subject ("50% off", sale,
+  offer…) cancels both. Every `InboxEntry` carries the verdict and, in `sorting`, the reason, so
+  the assistant can say why an email got no card.
+- **Mail rules** (`mailRules` in settings, changed only by the assistant's `mail_rules` tool): the
+  user's own overrides, checked before the above. A rule matches by sender (an address, or
+  `@domain`), by text in the subject, or both, and decides whether such mail is a newsletter, its
+  update kind (which then beats the AI's reading and the keyword guess), or both. The newest
+  matching rule wins. Rules apply to mail fetched from then on.
 - A check adds at most 8 cards per source. On a source's first ever check only the 3 newest are
   shown and the rest are recorded as known, so connecting an account does not flood the stream.
 - **AI summaries** (Settings > Updates, on by default): the new emails of one check are summarised in
@@ -740,7 +826,7 @@ they are staged and confirmed in the file manager (see "My Computer").
 | Files                     | Once something is shared: `files_access`, `files_list`, `files_find`, `files_read`, `files_stage` (stages only), `files_staged`, `files_unstage`, `scripts_list`, `script_save`, `script_run` (stages only), `script_delete`, and the gated `files_write`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | Social                    | `social_save_draft`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | Activity                  | `activity_summary`, `activity_log` (read-only)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| The app's window          | `connectors/app.ts`, none gated: `projects_list`, `world_clock_list`, `world_clock_add`, `world_clock_remove`, `weather_card`, `updates_list`, `updates_clear`, `updates_mute`, `updates_file`, `news_feeds`, `news_tune`, `appearance`, `app_settings`, `app_open` (sent to the window as `app:navigate`). Also `bookmark_remove`, `bookmark_folders`, `bookmark_organise`, `radio_now`, `radio_control` in their own connectors. A setting changed by a tool is sent to the windows as `settings:changed`, which redraws the cards                                                                                                                                                                                                                                                                                                                               |
+| The app's window          | `connectors/app.ts`, none gated: `projects_list`, `world_clock_list`, `world_clock_add`, `world_clock_remove`, `weather_card`, `updates_list`, `updates_clear`, `updates_mute`, `updates_file`, `mail_rules`, `news_feeds`, `news_tune`, `appearance`, `app_settings`, `app_open` (sent to the window as `app:navigate`). Also `bookmark_remove`, `bookmark_folders`, `bookmark_organise`, `radio_now`, `radio_control` in their own connectors. A setting changed by a tool is sent to the windows as `settings:changed`, which redraws the cards                                                                                                                                                                                                                                                                                                                 |
 
 `web_search` has two back ends (`connectors/web/index.ts`). With a Tavily key it calls Tavily and
 returns results with extracts. Without one it uses the selected provider's built-in search
@@ -748,7 +834,9 @@ returns results with extracts. Without one it uses the selected provider's built
 provider's side inside a model request, so the search is a separate small `generateText` call with
 only that tool, and returns written findings plus the pages used. Keeping it behind our own
 `web_search` means the chat loop, activity rows and the unattended allow-list are the same either
-way. `web_fetch` needs no key and is always offered.
+way. `web_fetch` needs no key and is always offered. It reads PDFs as well as pages: the text comes back a run of
+whole pages at a time (about 40,000 characters), and `fromPage` continues a long document. Scanned
+PDFs hold no text and say so.
 
 Large tool results are cut with `clip()`, which tells the model that it cut and by how much.
 
