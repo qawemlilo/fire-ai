@@ -11,8 +11,7 @@ import {
   Pin,
   Search,
   Settings2,
-  Star,
-  X
+  Star
 } from 'lucide-react'
 import type { RadioCountry, RadioState, RadioStation } from '../../../shared/types'
 import RadioSettings from './RadioSettings'
@@ -329,20 +328,6 @@ function Screen({
       <header
         className={`drag flex h-14 shrink-0 items-center gap-2 pr-4 ${windowed ? 'pl-[76px]' : 'pl-5'}`}
       >
-        {!windowed && (
-          <button
-            className={headerButton}
-            aria-label="Minimise the radio"
-            title={
-              state.dock === 'side'
-                ? 'Minimise to the bottom left corner'
-                : 'Minimise to a bar along the bottom'
-            }
-            onClick={() => radio.setMode(state.dock)}
-          >
-            <ChevronDown size={16} />
-          </button>
-        )}
         <h1 className="min-w-0 flex-1 truncate text-[17px] font-semibold">Radio</h1>
         <select
           className={`${field} shrink-0`}
@@ -428,11 +413,15 @@ function Screen({
             </button>
             <button
               className={headerButton}
-              aria-label="Close the radio"
-              title="Close the radio"
-              onClick={() => radio.setMode('closed')}
+              aria-label="Minimise the radio"
+              title={
+                state.dock === 'side'
+                  ? 'Minimise to the bottom left corner'
+                  : 'Minimise to a bar along the bottom'
+              }
+              onClick={() => radio.setMode(state.dock)}
             >
-              <X size={16} />
+              <ChevronDown size={16} />
             </button>
           </>
         )}

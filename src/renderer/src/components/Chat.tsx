@@ -13,7 +13,6 @@ import {
   FolderKanban,
   GitPullRequest,
   History,
-  ListX,
   Mail,
   MoreHorizontal,
   Paperclip,
@@ -1100,7 +1099,6 @@ export default function Chat(): React.JSX.Element {
   const newChat = useApp((s) => s.newChat)
   const suggestion = useApp((s) => s.suggestion)
   const openSettings = useApp((s) => s.toggleSettings)
-  const clearFeed = useApp((s) => s.clearFeed)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [checking, setChecking] = useState(false)
   const scroller = useRef<HTMLDivElement>(null)
@@ -1149,19 +1147,6 @@ export default function Chat(): React.JSX.Element {
         <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-muted">
           {tab === 'chat' && title}
         </span>
-        {tab === 'updates' && feed.length > 0 && (
-          <button
-            className={headerButton}
-            onClick={() => {
-              const n = feed.length
-              if (window.confirm(`Clear all ${n} update${n === 1 ? '' : 's'}?`)) void clearFeed()
-            }}
-            aria-label="Clear all updates"
-            title="Clear all updates"
-          >
-            <ListX size={16} />
-          </button>
-        )}
         <button
           className={headerButton}
           onClick={checkNow}
