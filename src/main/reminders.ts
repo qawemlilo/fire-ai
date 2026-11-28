@@ -1,9 +1,10 @@
 import type { Reminder } from '../shared/types'
-import { sendEmail } from './connectors/email'
+import { sendToSelf } from './connectors/google/gmail'
 import { when } from './connectors/reminders'
 import { feedChanged, remindersChanged } from './feed'
 import { notify } from './notify'
 import { actor, addFeedCard, record, takeDueReminders } from './store/db'
+import { getSecret, setSecret } from './store/secrets'
 
 // Makes reminders go off: checks twice a minute for ones whose time has come and delivers each
 // by the ways the user picked. One that came due while the app was closed goes off at launch.
@@ -40,7 +41,7 @@ async function deliver(reminder: Reminder, now: number): Promise<void> {
 
   if (reminder.channels.includes('email')) {
     try {
-      await sendEmail(
+      await sendToSelf(
         `Reminder: ${reminder.title}`,
         [reminder.title, reminder.details, reminder.url, late, 'Sent by FireAI, as you asked.']
           .filter(Boolean)
@@ -97,6 +98,12 @@ async function check(): Promise<void> {
 const checkAsApp = (): void => void actor.run('app', check)
 
 export function startReminders(): void {
+  // The mail server password that reminders were emailed with before they went through Gmail.
+  try {
+    if (getSecret('smtp.password')) setSecret('smtp.password', undefined)
+  } catch (err) {
+    console.error('Could not forget the old mail server password:', err)
+  }
   setInterval(checkAsApp, CHECK_MS)
   // Anything that came due while the app was closed, once the window is up.
   setTimeout(checkAsApp, 3000)

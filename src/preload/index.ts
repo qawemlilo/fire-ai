@@ -22,7 +22,7 @@ const api: Api = {
     update: call('settings:update'),
     setSecret: call('settings:setSecret'),
     listModels: call('settings:listModels'),
-    testEmail: call('settings:testEmail')
+    onChanged: listen('settings:changed')
   },
   wallpapers: {
     list: call('wallpapers:list'),
@@ -219,7 +219,8 @@ const api: Api = {
     setMode: call('radio:setMode'),
     onChanged: listen('radio:changed')
   },
-  openExternal: call('openExternal')
+  openExternal: call('openExternal'),
+  onNavigate: listen('app:navigate')
 }
 
 contextBridge.exposeInMainWorld('api', api)

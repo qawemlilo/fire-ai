@@ -9,8 +9,8 @@ import {
   type ProjectServer,
   type ProjectView
 } from '../../../shared/types'
-import { clip, defineTool, type ToolRecord } from '../../ai/tooldef'
-import { projectsChanged, todosChanged } from '../../feed'
+import { clip, defineTool, type ToolDef, type ToolRecord } from '../../ai/tooldef'
+import { projectsChanged, projectsEdited, todosChanged } from '../../feed'
 import {
   addTodo,
   countTickets,
@@ -34,7 +34,16 @@ import {
   writeRepoFile
 } from './local'
 import { cleanServer, listFolder, readFile, runCommand, serverName, writeFile } from './ssh'
-import { board, findList, newTicket, placeTicket, readTicket } from './tickets'
+import { sweepAttachments } from './attachments'
+import {
+  board,
+  changeTicket,
+  deleteTicket,
+  findList,
+  newTicket,
+  placeTicket,
+  readTicket
+} from './tickets'
 
 // Projects: a piece of work with its board of lists and tickets (tickets.ts), update cards,
 // chats and knowledge base. To Do lists, shopping lists and the software side (servers, a
@@ -115,6 +124,300 @@ export function projectOrThrow(id: string): Project {
   const project = getProject(String(id))
   if (!project) throw new Error('That project no longer exists.')
   return project
+}
+
+/** The project the user means by a title, part of one, or an id. Throws naming what there is. */
+export function projectNamed(name: string): Project {
+  const projects = listProjects()
+  const wanted = name.trim().toLowerCase()
+  const found =
+    projects.find((p) => p.id === name || p.title.toLowerCase() === wanted) ??
+    projects.find((p) => p.title.toLowerCase().includes(wanted))
+  if (found) return found
+  throw new Error(
+    projects.length === 0
+      ? 'The user has no projects yet. One can be made with project_create.'
+      : `No project by that name. The projects are: ${projects.map((p) => p.title).join(', ')}.`
+  )
+}
+
+/**
+ * The tools for a project's board. In a project's chat they are tied to that project; in any
+ * other chat each one names the project it is about.
+ */
+function boardTools(fixed?: Project): ToolRecord {
+  // Typed as always optional; outside a project's chat the field is there and required.
+  const where = (fixed
+    ? {}
+    : { project: z.string().min(1).describe('The title of the project') }) as unknown as {
+    project: z.ZodOptional<z.ZodString>
+  }
+  const of = (i: { project?: string }): Project =>
+    fixed ? projectOrThrow(fixed.id) : projectNamed(i.project ?? '')
+  const whose = fixed ? "this project's board" : "the board of one of the user's projects"
+  const called = (i: { project?: string }): string => fixed?.title ?? i.project ?? 'the project'
+
+  return {
+    tickets_list: defineTool({
+      description: `List the tickets on ${whose}, by list in the board's order (id, title, and for one saved from Trello its due date, labels and link). Descriptions are cut short; use ticket_read for one in full.`,
+      input: z.object({ ...where }),
+      label: (i) => `Reading the board of ${called(i)}`,
+      run: async (i) =>
+        board(of(i)).map((l) => ({
+          list: l.name,
+          tickets: l.tickets.map((t) => ({
+            id: t.id,
+            title: t.title,
+            description: t.description && clip(t.description, 300),
+            due: t.due,
+            dueDone: t.dueDone,
+            labels: t.labels.length > 0 ? t.labels.map((x) => x.name) : undefined,
+            trelloUrl: t.url,
+            savedFromTrello: t.exportedAt && new Date(t.exportedAt).toISOString()
+          }))
+        })),
+      summary: (out: { tickets: unknown[] }[]) => {
+        const n = out.reduce((sum, l) => sum + l.tickets.length, 0)
+        return `${n} ticket${n === 1 ? '' : 's'}`
+      }
+    }),
+
+    ticket_read: defineTool({
+      description:
+        'Read one ticket in full by id (from tickets_list): its description (Markdown), its list and the names of the files attached to it, and for one saved from Trello the members, checklists and latest comments as they stood when it was saved.',
+      input: z.object({ ...where, id: z.string().describe('The ticket id from tickets_list') }),
+      label: () => 'Reading a ticket',
+      run: async (i) => readTicket(of(i), i.id)
+    }),
+
+    ticket_add: defineTool({
+      description: `Add a ticket to ${whose}. Use when the user asks for a ticket, or to break work down into tickets. It goes at the end of the list named, or of the first list.`,
+      input: z.object({
+        ...where,
+        title: z.string().min(1).max(500).describe('What the ticket is for, in a line'),
+        description: z.string().max(20_000).optional().describe('The details, if any, as Markdown'),
+        list: z.string().optional().describe('The name of the list, from tickets_list')
+      }),
+      label: (i) => `Adding the ticket "${i.title}" to ${called(i)}`,
+      run: async (i) => {
+        const project = of(i)
+        const list = i.list ? findList(project, i.list) : board(project)[0]
+        const ticket = newTicket(list.id, i.title, i.description)
+        projectsChanged()
+        return { status: `Added to ${list.name}`, id: ticket.id }
+      },
+      summary: () => 'Added'
+    }),
+
+    ticket_move: defineTool({
+      description: `Move a ticket to another list of ${whose}, for example to Done when its work is finished. It goes to the end of that list.`,
+      input: z.object({
+        ...where,
+        id: z.string().describe('The ticket id from tickets_list'),
+        list: z.string().describe('The name of the list to move it to, from tickets_list')
+      }),
+      label: (i) => `Moving a ticket to ${i.list}`,
+      run: async (i) => {
+        const project = of(i)
+        readTicket(project, i.id)
+        const list = findList(project, i.list)
+        placeTicket(i.id, list.id, Number.MAX_SAFE_INTEGER)
+        projectsChanged()
+        return { status: `Moved to ${list.name}` }
+      },
+      summary: () => 'Moved'
+    }),
+
+    ticket_update: defineTool({
+      description: `Change a ticket on ${whose} by id (from tickets_list): its title, its description, or both. A new description replaces the old one whole, so read the ticket first and give the complete text.`,
+      input: z.object({
+        ...where,
+        id: z.string().describe('The ticket id from tickets_list'),
+        title: z.string().min(1).max(500).optional(),
+        description: z.string().max(20_000).optional().describe('The complete new text, Markdown')
+      }),
+      label: () => 'Changing a ticket',
+      run: async (i) => {
+        if (i.title === undefined && i.description === undefined) {
+          throw new Error('Give a new title, a new description, or both.')
+        }
+        // Throws when the ticket is not on this project's board.
+        readTicket(of(i), i.id)
+        changeTicket(i.id, {
+          ...(i.title !== undefined ? { title: i.title } : {}),
+          ...(i.description !== undefined ? { description: i.description } : {})
+        })
+        projectsChanged()
+        return { status: 'Changed' }
+      },
+      summary: () => 'Changed'
+    }),
+
+    ticket_delete: defineTool({
+      description: `Delete a ticket from ${whose} by id (from tickets_list), with the files attached to it. For work that is finished, move the ticket to Done instead; delete only one the user wants gone.`,
+      input: z.object({ ...where, id: z.string().describe('The ticket id from tickets_list') }),
+      label: () => 'Deleting a ticket',
+      run: async (i) => {
+        const ticket = readTicket(of(i), i.id) as { title?: string }
+        deleteTicket(i.id)
+        projectsChanged()
+        // A deleted ticket's files go with it.
+        void sweepAttachments()
+        return { status: 'Deleted', title: ticket.title }
+      },
+      summary: () => 'Deleted'
+    })
+  }
+}
+
+const featureInput = z
+  .array(z.enum(['todos', 'shopping', 'github']))
+  .describe(
+    'The optional parts to switch on: todos (To Do lists), shopping (shopping lists), github (a repository, servers and code). Every project has a board, updates, chats and a knowledge base'
+  )
+
+/** What any chat can do with the user's projects; a project's own chat adds the rest. */
+export const projectsTools: ToolRecord = {
+  ...boardTools(),
+  ...knowledgeTools(),
+
+  project_create: defineTool({
+    description:
+      "Set up a new project in the app. Use when the user asks for one. Servers, the repository and the code folder are added by the user in the project's settings.",
+    input: z.object({
+      title: z.string().min(1).max(120),
+      description: z.string().max(4000).optional().describe('What the project is, in a few lines'),
+      features: featureInput.optional().describe('Leave out for To Do lists only')
+    }),
+    label: (i) => `Setting up the project "${i.title}"`,
+    run: async (i) => {
+      const same = listProjects().find(
+        (p) => p.title.toLowerCase() === i.title.trim().toLowerCase()
+      )
+      if (same) throw new Error(`There is already a project called "${same.title}".`)
+      const project = createProject({
+        title: i.title,
+        description: i.description ?? '',
+        features: i.features ?? ['todos']
+      })
+      projectsChanged()
+      todosChanged()
+      projectsEdited()
+      return { status: 'Project set up', title: project.title, parts: project.features }
+    },
+    summary: () => 'Set up'
+  }),
+
+  project_update: defineTool({
+    description:
+      "Change one of the user's projects: its title, what it is about, or which optional parts are switched on. Give only what changes. Switching To Do lists or shopping off hides them and keeps what is in them; switching github off also forgets the servers and repository set up for the project, so be sure the user wants that.",
+    input: z.object({
+      project: z.string().min(1).describe('The present title of the project'),
+      title: z.string().min(1).max(120).optional(),
+      description: z.string().max(4000).optional(),
+      features: featureInput.optional().describe('The complete new set of optional parts')
+    }),
+    label: (i) => `Changing the project ${i.project}`,
+    run: async (i) => {
+      const { id, createdAt, ...before } = projectNamed(i.project)
+      void createdAt
+      const project = updateProject(id, {
+        ...before,
+        ...(i.title !== undefined ? { title: i.title } : {}),
+        ...(i.description !== undefined ? { description: i.description } : {}),
+        ...(i.features ? { features: i.features } : {})
+      })
+      projectsChanged()
+      todosChanged()
+      projectsEdited()
+      return { status: 'Changed', title: project.title, parts: project.features }
+    },
+    summary: () => 'Changed'
+  })
+}
+
+/** One of a project's own tools, made to work from any chat by naming the project. */
+function across(name: string, sample: ToolDef): ToolDef {
+  const shape = (sample.input as unknown as z.ZodObject).shape
+  const input = z.object({
+    project: z.string().min(1).describe('The title of the project this is about'),
+    ...shape,
+    // Which servers there are differs from project to project; the project's own tool checks.
+    ...('env' in shape
+      ? { env: z.enum(['staging', 'production']).describe("Which of the project's servers") }
+      : {})
+  })
+  /** The project named, its own tool, and the input as that tool takes it. */
+  const target = (
+    i: Record<string, unknown>
+  ): { project: Project; def: ToolDef; rest: unknown } => {
+    const project = projectNamed(String(i.project ?? ''))
+    const def = projectTools(project)[name]
+    if (!def) {
+      throw new Error(
+        `${project.title} has nothing set up for this. See projects_list for what each project has.`
+      )
+    }
+    const { project: _named, ...rest } = i
+    void _named
+    const parsed = def.input.safeParse(rest)
+    if (!parsed.success) {
+      throw new Error(
+        'env' in rest && !project[rest.env as ProjectEnv]
+          ? `${project.title} has no ${String(rest.env)} server set up.`
+          : `That does not fit ${project.title}: ${parsed.error.message}`
+      )
+    }
+    return { project, def, rest: parsed.data }
+  }
+  return defineTool({
+    description: `${sample.description
+      .replace(/\b[Tt]his project's/g, "a project's")
+      .replace(/\bthis project\b/g, 'the project')} Name the project it is about.`,
+    input,
+    label: (i) => {
+      try {
+        const t = target(i)
+        const label = t.def.label(t.rest)
+        return label.includes(t.project.title) ? label : `${label} (${t.project.title})`
+      } catch {
+        return `Working on ${String(i.project)}`
+      }
+    },
+    ...(sample.approval
+      ? {
+          approval: async (i: Record<string, unknown>) => {
+            const t = target(i)
+            const preview = await t.def.approval!(t.rest)
+            // The card says which project the change is to, since the chat is not that project's.
+            return {
+              ...preview,
+              fields: [{ label: 'Project', value: t.project.title }, ...(preview.fields ?? [])]
+            }
+          }
+        }
+      : {}),
+    run: async (i) => {
+      const t = target(i)
+      return t.def.run(t.rest)
+    },
+    ...(sample.summary ? { summary: sample.summary } : {})
+  })
+}
+
+/**
+ * Every project's own tools (its overview, servers and code) for a chat that belongs to no
+ * project, each taking the project's title. `has` says which names the chat already has in a
+ * form that works across projects; those are left alone.
+ */
+export function projectToolsAcross(has: (name: string) => boolean): ToolRecord {
+  const out: ToolRecord = {}
+  for (const project of listProjects()) {
+    for (const [name, def] of Object.entries(projectTools(project))) {
+      if (!out[name] && !has(name)) out[name] = across(name, def)
+    }
+  }
+  return out
 }
 
 const shortDate = (at: number): string => new Date(at).toISOString().slice(0, 10)
@@ -283,77 +586,7 @@ export function projectTools(project: Project): ToolRecord {
 
   Object.assign(tools, knowledgeTools(project))
 
-  Object.assign(tools, {
-    tickets_list: defineTool({
-      description:
-        "List the tickets on this project's board, by list in the board's order (id, title, and for one saved from Trello its due date, labels and link). Descriptions are cut short; use ticket_read for one in full.",
-      input: z.object({}),
-      label: () => `Reading the board of ${project.title}`,
-      run: async () =>
-        board(current()).map((l) => ({
-          list: l.name,
-          tickets: l.tickets.map((t) => ({
-            id: t.id,
-            title: t.title,
-            description: t.description && clip(t.description, 300),
-            due: t.due,
-            dueDone: t.dueDone,
-            labels: t.labels.length > 0 ? t.labels.map((x) => x.name) : undefined,
-            trelloUrl: t.url,
-            savedFromTrello: t.exportedAt && new Date(t.exportedAt).toISOString()
-          }))
-        })),
-      summary: (out: { tickets: unknown[] }[]) => {
-        const n = out.reduce((sum, l) => sum + l.tickets.length, 0)
-        return `${n} ticket${n === 1 ? '' : 's'}`
-      }
-    }),
-
-    ticket_read: defineTool({
-      description:
-        'Read one ticket in full by id (from tickets_list): its description (Markdown), its list and the names of the files attached to it, and for one saved from Trello the members, checklists and latest comments as they stood when it was saved.',
-      input: z.object({ id: z.string().describe('The ticket id from tickets_list') }),
-      label: () => 'Reading a ticket',
-      run: async (i) => readTicket(current(), i.id)
-    }),
-
-    ticket_add: defineTool({
-      description:
-        "Add a ticket to this project's board. Use when the user asks for a ticket, or to break work down into tickets. It goes at the end of the list named, or of the first list.",
-      input: z.object({
-        title: z.string().min(1).max(500).describe('What the ticket is for, in a line'),
-        description: z.string().max(20_000).optional().describe('The details, if any, as Markdown'),
-        list: z.string().optional().describe('The name of the list, from tickets_list')
-      }),
-      label: (i) => `Adding the ticket "${i.title}" to ${project.title}`,
-      run: async (i) => {
-        const lists = board(current())
-        const list = i.list ? findList(current(), i.list) : lists[0]
-        const ticket = newTicket(list.id, i.title, i.description)
-        projectsChanged()
-        return { status: `Added to ${list.name}`, id: ticket.id }
-      },
-      summary: () => 'Added'
-    }),
-
-    ticket_move: defineTool({
-      description:
-        "Move a ticket to another list of this project's board, for example to Done when its work is finished. It goes to the end of that list.",
-      input: z.object({
-        id: z.string().describe('The ticket id from tickets_list'),
-        list: z.string().describe('The name of the list to move it to, from tickets_list')
-      }),
-      label: (i) => `Moving a ticket to ${i.list}`,
-      run: async (i) => {
-        readTicket(current(), i.id)
-        const list = findList(current(), i.list)
-        placeTicket(i.id, list.id, Number.MAX_SAFE_INTEGER)
-        projectsChanged()
-        return { status: `Moved to ${list.name}` }
-      },
-      summary: () => 'Moved'
-    })
-  })
+  Object.assign(tools, boardTools(project))
 
   // The project's own task tools go with its To Do lists. Without them the general ones show
   // through, which work on the projects that do have To Do lists.

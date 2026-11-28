@@ -104,18 +104,8 @@ A reminder can reach you three ways, in any combination:
 
 - **Desktop notification**: needs notifications allowed for FireAI in macOS System Settings.
 - **In-app update**: a card in the Updates tab.
-- **Email**: sent through your own mail server. Fill in **Settings > Email reminders**:
-
-  | Field             | What to enter                                                                |
-  | ----------------- | ---------------------------------------------------------------------------- |
-  | Server, Port      | Your provider's SMTP server, e.g. `smtp.gmail.com`, port 587 or 465          |
-  | Username          | Usually your email address                                                   |
-  | Password          | Your mail password. Gmail and iCloud need an app password, not the usual one |
-  | Send from         | Optional; defaults to the username                                           |
-  | Send reminders to | Optional; defaults to the address they are sent from                         |
-
-  Port 465 uses TLS from the start. On any other port the app refuses to send unless the server
-  upgrades the connection with STARTTLS. **Send a test email** checks the details straight away.
+- **Email**: sent through Gmail, from your Google account to itself. Needs Google connected in
+  **Settings > Google**; there is nothing else to set up.
 
 The app must be running for a reminder to go off (a closed window is fine; a quit app is not). One
 that comes due while it is quit goes off at the next launch and says when it was due. If the email

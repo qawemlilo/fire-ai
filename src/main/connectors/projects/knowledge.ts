@@ -10,6 +10,7 @@ import {
   addProjectFile,
   filesWithoutVectors,
   listProjectFiles,
+  listProjects,
   projectFileText,
   projectVectors,
   removeProjectFile,
@@ -319,54 +320,108 @@ export function knowledgePrompt(project: Project): string {
 /** How much of a file is read in one go. */
 const READ_CHARS = 30_000
 
-/** The tools of a chat in a project that has files in its knowledge base. */
-export function knowledgeTools(project: Project): ToolRecord {
-  if (!listProjectFiles(project.id).length) return {}
+/**
+ * The knowledge base tools. In a project's chat they work on that project's files, and are
+ * left out while it has none. In any other chat they reach every project's files: a project
+ * can be named to narrow them down, and without one they take all the projects together.
+ */
+export function knowledgeTools(fixed?: Project): ToolRecord {
+  if (fixed && !listProjectFiles(fixed.id).length) return {}
+  const whose = fixed
+    ? "this project's knowledge base"
+    : "the knowledge bases of the user's projects"
+  // Typed as always optional; in a project's chat the field is not there at all.
+  const where = (fixed
+    ? {}
+    : {
+        project: z
+          .string()
+          .optional()
+          .describe('The title of one project, to look only there; leave out for every project')
+      }) as unknown as { project: z.ZodOptional<z.ZodString> }
+  /** The projects a call is about. */
+  const scope = (i: { project?: string }): Project[] => {
+    if (fixed) return [fixed]
+    const all = listProjects()
+    if (!i.project) return all
+    const wanted = i.project.trim().toLowerCase()
+    const found =
+      all.find((p) => p.id === i.project || p.title.toLowerCase() === wanted) ??
+      all.find((p) => p.title.toLowerCase().includes(wanted))
+    if (!found) {
+      throw new Error(
+        `No project by that name. The projects are: ${all.map((p) => p.title).join(', ') || 'none'}.`
+      )
+    }
+    return [found]
+  }
   const fileOf = (id: string): StoredProjectFile => {
-    const file = listProjectFiles(project.id).find((f) => f.id === id)
+    const file = listProjectFiles(fixed?.id).find((f) => f.id === id)
     if (!file) throw new Error('No file with that id is in the knowledge base; see knowledge_list.')
     return file
   }
+  /** Says which project something is from, where more than one is in play. */
+  const tag = (project: Project): { project?: string } => (fixed ? {} : { project: project.title })
+
   return {
     knowledge_list: defineTool({
-      description:
-        "List the files in this project's knowledge base: id, name, size and how many characters of text can be read (0 means the file has no readable text, e.g. a picture or a scan).",
-      input: z.object({}),
-      label: () => `Looking at the knowledge base of ${project.title}`,
-      run: async () =>
-        listProjectFiles(project.id).map((f) => ({
-          id: f.id,
-          name: f.name,
-          bytes: f.bytes,
-          characters: f.chars,
-          added: new Date(f.addedAt).toISOString().slice(0, 10)
-        })),
+      description: `List the files in ${whose}: id, name, size and how many characters of text can be read (0 means the file has no readable text, e.g. a picture or a scan).`,
+      input: z.object({ ...where }),
+      label: (i) =>
+        `Looking at the knowledge base${fixed ? ` of ${fixed.title}` : i.project ? ` of ${i.project}` : 's'}`,
+      run: async (i) =>
+        scope(i).flatMap((project) =>
+          listProjectFiles(project.id).map((f) => ({
+            ...tag(project),
+            id: f.id,
+            name: f.name,
+            bytes: f.bytes,
+            characters: f.chars,
+            added: new Date(f.addedAt).toISOString().slice(0, 10)
+          }))
+        ),
       summary: (out: unknown[]) => `${out.length} file${out.length === 1 ? '' : 's'}`
     }),
 
     knowledge_search: defineTool({
-      description:
-        "Search the text of every file in this project's knowledge base, by meaning and by the words used. Ask in a short question or a few words; the passages that fit best come back, each with its file and where it starts. They are the closest there are, not necessarily an answer: judge whether they are, and try other words if not.",
+      description: `Search the text of every file in ${whose}, by meaning and by the words used. Ask in a short question or a few words; the passages that fit best come back, each with its file${fixed ? '' : ', its project'} and where it starts. They are the closest there are, not necessarily an answer: judge whether they are, and try other words if not.`,
       input: z.object({
+        ...where,
         query: z
           .string()
           .min(1)
           .max(200)
           .describe('What to look for, e.g. "how long do customers have to ask for a refund"')
       }),
-      label: (i) => `Searching the knowledge base for "${clip(i.query, 60)}"`,
-      run: async (i) => searchKnowledge(project.id, i.query),
+      label: (i) =>
+        `Searching the knowledge base${fixed || i.project ? '' : 's'} for "${clip(i.query, 60)}"`,
+      run: async (i) => {
+        const projects = scope(i).filter((p) => listProjectFiles(p.id).length > 0)
+        // Each project's best passages, taken in turn so that no project crowds out another.
+        const each = await Promise.all(
+          projects.map(async (project) =>
+            (await searchKnowledge(project.id, i.query, projects.length > 1 ? 5 : 8)).map(
+              (found) => ({ ...tag(project), ...found })
+            )
+          )
+        )
+        const out: (typeof each)[number] = []
+        for (let place = 0; out.length < 12 && each.some((list) => place < list.length); place++) {
+          for (const list of each) if (place < list.length && out.length < 12) out.push(list[place])
+        }
+        return out
+      },
       summary: (out: unknown[]) => `${out.length} passage${out.length === 1 ? '' : 's'}`
     }),
 
     knowledge_read: defineTool({
-      description: `Read a file of this project's knowledge base by id (from knowledge_list or knowledge_search): up to ${READ_CHARS} characters from offset. To read on, call again with the next offset it gives.`,
+      description: `Read a file of ${whose} by id (from knowledge_list or knowledge_search): up to ${READ_CHARS} characters from offset. To read on, call again with the next offset it gives.`,
       input: z.object({
         id: z.string().describe('The file id'),
         offset: z.number().int().min(0).default(0).describe('Character to start from')
       }),
       label: (i) => {
-        const name = listProjectFiles(project.id).find((f) => f.id === i.id)?.name
+        const name = listProjectFiles(fixed?.id).find((f) => f.id === i.id)?.name
         return `Reading ${name ?? 'a file'} from the knowledge base`
       },
       run: async (i) => {

@@ -67,6 +67,12 @@ export function soundLevels(into: Uint8Array<ArrayBuffer>): boolean {
 }
 /** Id of the station whose stream the element holds, if any. */
 let loaded: string | null = null
+/**
+ * Whether the element is holding on to a stream that was stopped. The stream itself has ended,
+ * but while the element keeps it the system's Now Playing keeps showing the station, with a
+ * play button that starts it again.
+ */
+let parked = false
 /** Times the stream has been reopened since it last sounded. */
 let retries = 0
 
@@ -96,14 +102,25 @@ function tune(state: RadioState): void {
   audio.volume = state.volume
   const here = IS_RADIO_WINDOW ? state.mode === 'window' : state.mode !== 'window'
   const want = here && state.playing && state.station ? state.station.id : null
-  if (want === loaded) return
-  loaded = want
   if (!want) {
-    audio.removeAttribute('src')
-    audio.load()
+    // Stopped, with the station still tuned in here: the element keeps what it has.
+    if (here && state.station && (loaded || parked)) {
+      if (!loaded) return
+      loaded = null
+      parked = true
+      audio.pause()
+    } else if (loaded || parked) {
+      loaded = null
+      parked = false
+      audio.removeAttribute('src')
+      audio.load()
+    } else return
     setStatus('idle')
     return
   }
+  if (want === loaded) return
+  loaded = want
+  parked = false
   setStatus('loading')
   listenIn()
   // The time makes each address new, so a live stream is never taken from a cache.
@@ -118,13 +135,71 @@ function apply(state: RadioState): void {
   mediaKeys(state)
 }
 
+/** The station the system's Now Playing was last told about. */
+let shown: RadioStation | null = null
+
+/**
+ * A square picture of a station for the system's Now Playing: its logo on a plain tile, or its
+ * initial when it has no logo. Drawn here because the system takes neither the app's own
+ * `radio:` addresses nor every kind of picture a logo can be (SVG, for one).
+ */
+async function stationPicture(s: RadioStation): Promise<string> {
+  const SIZE = 512
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = SIZE
+  const draw = canvas.getContext('2d')!
+  const tile = (colour: string): void => {
+    draw.fillStyle = colour
+    draw.fillRect(0, 0, SIZE, SIZE)
+  }
+  try {
+    if (!s.favicon) throw new Error('No logo')
+    const logo = new Image()
+    logo.crossOrigin = 'anonymous'
+    logo.src = `radio://icon/${s.id}`
+    await logo.decode()
+    // An SVG that states no size of its own has none here; it is drawn to fill the tile.
+    const width = logo.naturalWidth || SIZE
+    const height = logo.naturalHeight || SIZE
+    const scale = Math.min((SIZE * 0.8) / width, (SIZE * 0.8) / height)
+    tile('#ffffff')
+    draw.imageSmoothingQuality = 'high'
+    draw.drawImage(
+      logo,
+      (SIZE - width * scale) / 2,
+      (SIZE - height * scale) / 2,
+      width * scale,
+      height * scale
+    )
+    return canvas.toDataURL('image/png')
+  } catch {
+    tile('#1f2430')
+    draw.fillStyle = '#ffffff'
+    draw.font = `600 ${SIZE / 2}px system-ui, sans-serif`
+    draw.textAlign = 'center'
+    draw.textBaseline = 'middle'
+    draw.fillText((s.name.trim()[0] ?? '♪').toUpperCase(), SIZE / 2, SIZE / 2 + SIZE / 32)
+    return canvas.toDataURL('image/png')
+  }
+}
+
 /** The keyboard's media keys and the system's Now Playing follow the radio. */
 function mediaKeys(state: RadioState): void {
   if (!('mediaSession' in navigator)) return
   const s = state.station
-  navigator.mediaSession.metadata = s
-    ? new MediaMetadata({ title: s.name, artist: stationPlace(s) || 'Radio' })
-    : null
+  navigator.mediaSession.playbackState = !s ? 'none' : state.playing ? 'playing' : 'paused'
+  if (s?.id !== shown?.id || s?.name !== shown?.name || s?.favicon !== shown?.favicon) {
+    shown = s
+    const describe = (artwork: MediaImage[]): void => {
+      if (shown !== s) return
+      navigator.mediaSession.metadata = s
+        ? new MediaMetadata({ title: s.name, artist: stationPlace(s) || 'Radio', artwork })
+        : null
+    }
+    describe([])
+    if (s)
+      void stationPicture(s).then((src) => describe([{ src, sizes: '512x512', type: 'image/png' }]))
+  }
   navigator.mediaSession.setActionHandler('play', () => radio.toggle())
   navigator.mediaSession.setActionHandler('pause', () => radio.toggle())
   navigator.mediaSession.setActionHandler('nexttrack', () => radio.step(1))

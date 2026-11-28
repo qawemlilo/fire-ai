@@ -1,6 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import {
-  AlarmClock,
   Bell,
   GitBranch,
   Globe,
@@ -324,7 +323,6 @@ const TABS = [
   { id: 'github', name: 'GitHub', icon: GitBranch },
   { id: 'web', name: 'Web search', icon: Globe },
   { id: 'chrome', name: 'Chrome', icon: Puzzle },
-  { id: 'email', name: 'Email reminders', icon: AlarmClock },
   { id: 'social', name: 'Social', icon: Share2 }
 ] as const
 
@@ -447,41 +445,6 @@ function SecretSetting(props: {
         )}
       </span>
     </Field>
-  )
-}
-
-/** Sends a message through the mail server as it is now set up, and says how that went. */
-function TestEmail(props: { ready: boolean }): React.JSX.Element {
-  const [state, setState] = useState<{
-    kind: 'idle' | 'sending' | 'sent' | 'failed'
-    text?: string
-  }>({ kind: 'idle' })
-  const test = async (): Promise<void> => {
-    setState({ kind: 'sending' })
-    try {
-      await window.api.settings.testEmail()
-      setState({ kind: 'sent' })
-    } catch (err) {
-      setState({ kind: 'failed', text: message(err) })
-    }
-  }
-  return (
-    <div className="flex items-center gap-3">
-      <button
-        className={button}
-        disabled={!props.ready || state.kind === 'sending'}
-        onClick={() => void test()}
-      >
-        {state.kind === 'sending' ? 'Sending…' : 'Send a test email'}
-      </button>
-      <span className="selectable min-w-0 text-xs leading-snug" aria-live="polite">
-        {state.kind === 'sent' && <span className="text-ok">Sent. Check your inbox.</span>}
-        {state.kind === 'failed' && <span className="text-bad">{state.text}</span>}
-        {state.kind === 'idle' && !props.ready && (
-          <span className="text-muted">Needs the server and an address to send from.</span>
-        )}
-      </span>
-    </div>
   )
 }
 
@@ -916,6 +879,9 @@ export default function Settings(): React.JSX.Element {
                     </p>
                   }
                 />
+                <p className="text-xs leading-snug text-muted">
+                  Reminders you ask to get by email are sent from this account to itself.
+                </p>
               </Section>
 
               <Section tab="github" title="GitHub">
@@ -987,58 +953,6 @@ export default function Settings(): React.JSX.Element {
 
               <Section tab="chrome" title="Save from Chrome">
                 <ExtensionSettings />
-              </Section>
-
-              <Section tab="email" title="Email reminders">
-                <p className="text-[13px] leading-snug text-muted">
-                  Reminders you ask to get by email are sent through your own mail server (SMTP).
-                  Your email provider lists these details under “SMTP” or “outgoing mail”; Gmail and
-                  iCloud need an app password.
-                </p>
-                <div className="grid grid-cols-[1fr_6rem] gap-3">
-                  <TextSetting
-                    label="Server"
-                    value={settings.smtpHost}
-                    placeholder="smtp.example.com"
-                    onSave={(v) => void update({ smtpHost: v })}
-                  />
-                  <TextSetting
-                    label="Port"
-                    value={String(settings.smtpPort)}
-                    onSave={(v) => void update({ smtpPort: Number(v) })}
-                  />
-                </div>
-                <p className="-mt-1 text-xs leading-snug text-muted">
-                  Port 465 connects with TLS; any other port, usually 587, must upgrade to an
-                  encrypted connection (STARTTLS) before anything is sent.
-                </p>
-                <TextSetting
-                  label="Username"
-                  value={settings.smtpUser}
-                  placeholder="you@example.com"
-                  hint="Usually your email address. Leave empty for a server that needs no sign-in."
-                  onSave={(v) => void update({ smtpUser: v })}
-                />
-                <SecretSetting
-                  label="Password"
-                  secret="smtp.password"
-                  hint="Stored encrypted in your macOS keychain. It is only sent to your mail server."
-                />
-                <TextSetting
-                  label="Send from"
-                  value={settings.smtpFrom}
-                  placeholder={settings.smtpUser || 'you@example.com'}
-                  hint="Leave empty to send from the username."
-                  onSave={(v) => void update({ smtpFrom: v })}
-                />
-                <TextSetting
-                  label="Send reminders to"
-                  value={settings.reminderEmail}
-                  placeholder={settings.smtpFrom || settings.smtpUser || 'you@example.com'}
-                  hint="Leave empty to send them to the address they are sent from."
-                  onSave={(v) => void update({ reminderEmail: v })}
-                />
-                <TestEmail ready={settings.emailReady} />
               </Section>
 
               <Section tab="social" title="X and Instagram">

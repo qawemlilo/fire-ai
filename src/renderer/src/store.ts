@@ -308,6 +308,10 @@ export const useApp = create<State>((set, get) => ({
     window.api.chat.onEvent((event) => applyEvent(event, set, get))
     window.api.feed.onChanged(() => void get().loadFeed())
     window.api.accounts.onChanged((accounts) => get().setAccounts(accounts))
+    // The assistant changed a setting: the cards drawn from settings load again.
+    window.api.settings.onChanged((settings) =>
+      set((s) => ({ settings, panelsVersion: s.panelsVersion + 1 }))
+    )
     window.api.feed.onShow(() => {
       set({
         tab: 'updates',
@@ -318,6 +322,21 @@ export const useApp = create<State>((set, get) => ({
         ...noPanel
       })
       get().showLanding(false)
+    })
+    window.api.onNavigate((to) => {
+      const s = get()
+      if (to.screen !== 'settings') s.toggleSettings(false)
+      if (to.screen === 'landing') return s.showLanding(true)
+      s.showLanding(false)
+      const home = { projectOpen: null, projectsOpen: false, filesOpen: false, ...noPanel }
+      if (to.screen === 'updates' || to.screen === 'chat') set({ ...home, tab: to.screen })
+      else if (to.screen === 'settings') s.toggleSettings(true)
+      else if (to.screen === 'projects') s.openProjects()
+      else if (to.screen === 'project' && to.projectId) {
+        void s.loadProjects().then(() => s.openProject(to.projectId!, to.projectTab))
+      } else if (to.screen === 'files') s.openFiles()
+      else if (to.screen === 'bookmarks') s.openBookmarks()
+      else if (to.screen === 'news-history') s.openNewsHistory()
     })
     window.api.projects.onChanged(() => void get().loadProjects())
     window.api.todos.onChanged(() => void get().loadTodos())

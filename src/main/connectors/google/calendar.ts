@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { CalendarAttendee, CalendarEntry } from '../../../shared/types'
 import { defineTool, type ToolRecord } from '../../ai/tooldef'
-import { gjson } from './auth'
+import { gfetch, gjson } from './auth'
 
 const API = 'https://www.googleapis.com/calendar/v3/calendars/primary/events'
 
@@ -147,5 +147,79 @@ export const calendarTools: ToolRecord = {
       return { eventId: event.id, link: event.htmlLink, status: 'Event created' }
     },
     summary: () => 'Event created'
+  }),
+
+  calendar_update_event: defineTool({
+    description:
+      "Change an event on the user's primary Google Calendar by id (from calendar_list_events): its title, time, place or description. Give only what changes. Attendees are emailed about the change.",
+    input: z.object({
+      id: z.string(),
+      title: z.string().optional(),
+      start: z.string().optional().describe('New ISO 8601 start with UTC offset'),
+      end: z.string().optional().describe('New ISO 8601 end with UTC offset'),
+      description: z.string().optional(),
+      location: z.string().optional()
+    }),
+    label: (i) => `Changing the event${i.title ? `: ${i.title}` : ''}`,
+    approval: async (i) => {
+      const event = await gjson<GEvent>(`${API}/${encodeURIComponent(i.id)}`)
+      return {
+        title: 'Change this calendar event?',
+        confirmLabel: 'Change event',
+        fields: [
+          { label: 'Event', value: event.summary ?? '(no title)' },
+          ...(i.title ? [{ label: 'New title', value: i.title }] : []),
+          ...(i.start ? [{ label: 'Starts', value: when(i.start) }] : []),
+          ...(i.end ? [{ label: 'Ends', value: when(i.end) }] : []),
+          ...(i.location !== undefined ? [{ label: 'Where', value: i.location || '(none)' }] : []),
+          ...(event.attendees?.length
+            ? [{ label: 'Attendees told', value: event.attendees.map((a) => a.email).join(', ') }]
+            : [])
+        ],
+        body: i.description
+      }
+    },
+    run: async (i) => {
+      const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+      const event = await gjson<GEvent>(`${API}/${encodeURIComponent(i.id)}?sendUpdates=all`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          ...(i.title !== undefined ? { summary: i.title } : {}),
+          ...(i.description !== undefined ? { description: i.description } : {}),
+          ...(i.location !== undefined ? { location: i.location } : {}),
+          ...(i.start ? { start: { dateTime: new Date(i.start).toISOString(), timeZone } } : {}),
+          ...(i.end ? { end: { dateTime: new Date(i.end).toISOString(), timeZone } } : {})
+        })
+      })
+      return { eventId: event.id, link: event.htmlLink, status: 'Event changed' }
+    },
+    summary: () => 'Event changed'
+  }),
+
+  calendar_delete_event: defineTool({
+    description:
+      "Delete an event from the user's primary Google Calendar by id (from calendar_list_events). Attendees are emailed that it is cancelled.",
+    input: z.object({ id: z.string() }),
+    label: () => 'Deleting a calendar event',
+    approval: async (i) => {
+      const event = await gjson<GEvent>(`${API}/${encodeURIComponent(i.id)}`)
+      const start = event.start.dateTime ?? event.start.date
+      return {
+        title: 'Delete this calendar event?',
+        confirmLabel: 'Delete event',
+        fields: [
+          { label: 'Event', value: event.summary ?? '(no title)' },
+          ...(start ? [{ label: 'Starts', value: when(start) }] : []),
+          ...(event.attendees?.length
+            ? [{ label: 'Attendees told', value: event.attendees.map((a) => a.email).join(', ') }]
+            : [])
+        ]
+      }
+    },
+    run: async (i) => {
+      await gfetch(`${API}/${encodeURIComponent(i.id)}?sendUpdates=all`, { method: 'DELETE' })
+      return { status: 'Event deleted' }
+    },
+    summary: () => 'Event deleted'
   })
 }

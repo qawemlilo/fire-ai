@@ -65,16 +65,6 @@ export interface Settings {
    * listed here show this name instead of the one in the email's From line.
    */
   senderNames: Record<string, string>
-  /** The mail server reminders are emailed through. The password is a secret (`smtp.password`). */
-  smtpHost: string
-  /** 465 connects with TLS from the start; any other port upgrades with STARTTLS. */
-  smtpPort: number
-  /** Sign-in name on the mail server. Empty for a server that takes mail without signing in. */
-  smtpUser: string
-  /** The address reminders are sent from. Empty means the sign-in name. */
-  smtpFrom: string
-  /** The address reminders are sent to. Empty means the address they are sent from. */
-  reminderEmail: string
   /**
    * The app that opens each kind of file from My Computer: a file ending in lower case with
    * no dot (`pdf`) to the full path of an app. An ending not listed opens as macOS would.
@@ -283,7 +273,6 @@ export type SecretKey =
   | 'tavily'
   | 'google.clientSecret'
   | 'github.token'
-  | 'smtp.password'
 
 /** How to reach one of a project's servers over SSH. Sign-in is by key only, never a password. */
 export interface ProjectServer {
@@ -370,6 +359,23 @@ export interface KnowledgeAdded {
 }
 
 /** What the project form saves. Empty text clears an optional field. */
+/** A screen of the app's window that the assistant can bring up. */
+export interface AppPlace {
+  screen:
+    | 'updates'
+    | 'chat'
+    | 'landing'
+    | 'settings'
+    | 'projects'
+    | 'project'
+    | 'files'
+    | 'bookmarks'
+    | 'news-history'
+  /** For `project`: its id, and the part of its workspace to show. */
+  projectId?: string
+  projectTab?: 'todos' | 'board' | 'shopping' | 'updates' | 'chat' | 'knowledge' | 'github'
+}
+
 export type ProjectInput = Omit<Project, 'id' | 'createdAt'>
 
 /** The lists a new project's board starts with. */
@@ -457,8 +463,6 @@ export interface ServerTest {
 
 export interface SettingsView extends Settings {
   secretsSet: Record<SecretKey, boolean>
-  /** Whether enough of the mail server is filled in for reminders to be emailed. */
-  emailReady: boolean
 }
 
 /** A picture that can sit behind the window: one from the library, or one of the user's own. */
@@ -1007,8 +1011,8 @@ export interface Api {
     update(patch: Partial<Settings>): Promise<SettingsView>
     setSecret(key: SecretKey, value: string): Promise<SettingsView>
     listModels(provider: ProviderId): Promise<ModelList>
-    /** Sends a test message through the mail server in the settings. Rejects with the server's error. */
-    testEmail(): Promise<void>
+    /** Settings the assistant changed. Returns a function that stops listening. */
+    onChanged(listener: (settings: SettingsView) => void): () => void
   }
   wallpapers: {
     /** The user's own pictures, then the library. */
@@ -1379,6 +1383,8 @@ export interface Api {
     onChanged(cb: (state: RadioState) => void): () => void
   }
   openExternal(url: string): Promise<void>
+  /** The assistant asked for a screen to be shown. Returns a function that stops listening. */
+  onNavigate(listener: (to: AppPlace) => void): () => void
 }
 
 // Radio: internet radio stations from the Radio Browser directory (radio-browser.info).

@@ -895,7 +895,12 @@ async function openIcon(station: RadioStation): Promise<Response> {
       const bytes = await res.arrayBuffer()
       if (bytes.byteLength <= 2 * 1024 * 1024) {
         return new Response(bytes, {
-          headers: { 'content-type': type, 'cache-control': 'max-age=86400' }
+          headers: {
+            'content-type': type,
+            'cache-control': 'max-age=86400',
+            // Lets the window redraw the logo as the picture the system's Now Playing shows.
+            'access-control-allow-origin': '*'
+          }
         })
       }
     }

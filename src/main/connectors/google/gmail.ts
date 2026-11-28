@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { EmailAttachment, InboxEntry } from '../../../shared/types'
 import { clip, defineTool, type ToolRecord } from '../../ai/tooldef'
-import { gjson } from './auth'
+import { gjson, googleStatus } from './auth'
 
 const API = 'https://gmail.googleapis.com/gmail/v1/users/me'
 
@@ -270,6 +270,22 @@ const mailInput = z.object({
     .optional()
     .describe('messageIdHeader of the message being replied to (from gmail_read_thread)')
 })
+
+/**
+ * Sends a plain-text message from the user's Gmail account to that same account. For mail the
+ * app sends the user on its own, such as a reminder, so there is no approval step.
+ */
+export async function sendToSelf(subject: string, text: string): Promise<void> {
+  const to =
+    googleStatus().email || (await gjson<{ emailAddress?: string }>(`${API}/profile`)).emailAddress
+  if (!to) throw new Error('Could not tell which address the Google account has.')
+  await gjson(`${API}/messages/send`, {
+    method: 'POST',
+    body: JSON.stringify({
+      raw: buildRaw({ to, subject: subject.replace(/\s+/g, ' ').slice(0, 200), body: text })
+    })
+  })
+}
 
 const mailFields = (m: z.infer<typeof mailInput>): { label: string; value: string }[] => [
   { label: 'To', value: m.to },

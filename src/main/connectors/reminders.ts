@@ -1,8 +1,8 @@
 import { z } from 'zod'
 import { defineTool, type ToolRecord } from '../ai/tooldef'
 import { remindersChanged } from '../feed'
-import { addReminder, listReminders, removeReminder } from '../store/db'
-import { emailRoute } from '../store/settings'
+import { googleStatus } from './google/auth'
+import { addReminder, listReminders, removeReminder, rescheduleReminder } from '../store/db'
 
 // Reminders live inside the app and reach only the user, so these need no approval step.
 // They go off from main/reminders.ts.
@@ -61,9 +61,9 @@ export const reminderTools: ToolRecord = {
       if (dueAt <= Date.now()) {
         throw new Error(`${when(dueAt)} has already passed. Ask the user for a later time.`)
       }
-      if (i.channels.includes('email') && !emailRoute()) {
+      if (i.channels.includes('email') && !googleStatus().connected) {
         throw new Error(
-          'Email reminders are not set up. Tell the user to fill in their mail server in Settings > Email reminders, or to choose another way to be reminded.'
+          "Reminders are emailed through the user's Google account, which is not connected. Tell the user to connect Google in Settings > Google, or to choose another way to be reminded."
         )
       }
       const reminder = addReminder({
@@ -102,9 +102,34 @@ export const reminderTools: ToolRecord = {
     summary: (out: unknown[]) => `${out.length} reminder${out.length === 1 ? '' : 's'}`
   }),
 
+  reminder_reschedule: defineTool({
+    description:
+      'Move a waiting reminder to another date and time, by id (from reminder_list). Everything else about it stays as it was.',
+    input: z.object({
+      id: z.string(),
+      at: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/)
+        .describe("The new time, in the user's own time zone, as YYYY-MM-DDTHH:MM")
+    }),
+    label: () => 'Moving a reminder',
+    run: async (i) => {
+      const dueAt = new Date(i.at).getTime()
+      if (Number.isNaN(dueAt)) throw new Error('That is not a date and time.')
+      if (dueAt <= Date.now()) {
+        throw new Error(`${when(dueAt)} has already passed. Ask the user for a later time.`)
+      }
+      const moved = rescheduleReminder(i.id, dueAt)
+      if (!moved) throw new Error('No waiting reminder with that id.')
+      remindersChanged()
+      return { status: 'Moved', title: moved.title, goesOff: when(dueAt) }
+    },
+    summary: (out: { goesOff: string }) => out.goesOff
+  }),
+
   reminder_cancel: defineTool({
     description:
-      'Cancel a reminder by id (from reminder_list). To change one, cancel it and set it again.',
+      'Cancel a reminder by id (from reminder_list). To change what it says or how it is delivered, cancel it and set it again.',
     input: z.object({ id: z.string() }),
     label: () => 'Cancelling a reminder',
     run: async (i) => {

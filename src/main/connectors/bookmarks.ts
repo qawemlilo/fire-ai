@@ -5,7 +5,16 @@ import { z } from 'zod'
 import type { Bookmark, BookmarkImport, ChromeProfile } from '../../shared/types'
 import { defineTool, type ToolRecord } from '../ai/tooldef'
 import { bookmarksChanged } from '../feed'
-import { addBookmark, importBookmarks, listBookmarks, type ImportedBookmark } from '../store/db'
+import {
+  addBookmark,
+  addBookmarkFolder,
+  importBookmarks,
+  listBookmarks,
+  removeBookmark,
+  removeBookmarkUrl,
+  updateBookmark,
+  type ImportedBookmark
+} from '../store/db'
 
 // Bookmarks live inside the app. Chrome's are copied in by reading the file each Chrome profile
 // keeps them in, which is plain JSON; nothing is changed on Chrome's side.
@@ -112,7 +121,102 @@ function folderPath(b: Bookmark, byId: Map<string, Bookmark>): string | undefine
   return names.length > 0 ? names.join(' / ') : undefined
 }
 
+/** The folder a path such as "Recipes / Baking" names, by each folder's name from the top. */
+function folderAt(path: string): Bookmark {
+  const all = listBookmarks()
+  const byId = new Map(all.map((b) => [b.id, b]))
+  const wanted = path
+    .split('/')
+    .map((p) => p.trim().toLowerCase())
+    .filter(Boolean)
+    .join(' / ')
+  const folders = all.filter((b) => b.kind === 'folder')
+  const full = (b: Bookmark): string =>
+    [folderPath(b, byId), b.title].filter(Boolean).join(' / ').toLowerCase()
+  const found =
+    folders.find((f) => full(f) === wanted) ?? folders.find((f) => f.title.toLowerCase() === wanted)
+  if (!found) throw new Error(`No bookmark folder called "${path}". List the folders first.`)
+  return found
+}
+
+const folderInput = z
+  .string()
+  .max(400)
+  .describe('The folder, by its path from bookmark_folders, e.g. "Recipes / Baking"')
+
 export const bookmarkTools: ToolRecord = {
+  bookmark_folders: defineTool({
+    description:
+      "List the folders the user's bookmarks are kept in, each with its path and how many pages are directly in it.",
+    input: z.object({}),
+    label: () => 'Reading the bookmark folders',
+    run: async () => {
+      const all = listBookmarks()
+      const byId = new Map(all.map((b) => [b.id, b]))
+      return all
+        .filter((b) => b.kind === 'folder')
+        .map((f) => ({
+          path: [folderPath(f, byId), f.title].filter(Boolean).join(' / '),
+          pages: all.filter((b) => b.kind === 'link' && b.parentId === f.id).length
+        }))
+    },
+    summary: (out: unknown[]) => `${out.length} folder${out.length === 1 ? '' : 's'}`
+  }),
+
+  bookmark_organise: defineTool({
+    description:
+      "Tidy the user's bookmarks: make a folder, move a page into a folder or back to the top level, rename a folder, or delete a folder. Deleting a folder deletes every bookmark inside it, so be sure the user wants that.",
+    input: z.object({
+      createFolder: z
+        .object({ name: z.string().min(1).max(120), inside: folderInput.optional() })
+        .optional(),
+      move: z
+        .object({
+          url: z.string().describe("The page's address, exactly as bookmark_search gave it"),
+          to: folderInput.optional().describe('The folder to move it to; leave out for the top')
+        })
+        .optional(),
+      renameFolder: z.object({ folder: folderInput, to: z.string().min(1).max(120) }).optional(),
+      removeFolder: folderInput.optional()
+    }),
+    label: (i) =>
+      i.createFolder
+        ? `Making the bookmark folder "${i.createFolder.name}"`
+        : i.move
+          ? 'Moving a bookmark'
+          : i.renameFolder
+            ? `Renaming the bookmark folder "${i.renameFolder.folder}"`
+            : i.removeFolder
+              ? `Deleting the bookmark folder "${i.removeFolder}"`
+              : 'Tidying the bookmarks',
+    run: async (i) => {
+      const done: string[] = []
+      if (i.createFolder) {
+        const parent = i.createFolder.inside ? folderAt(i.createFolder.inside) : undefined
+        addBookmarkFolder(i.createFolder.name, parent?.id)
+        done.push(`Made the folder ${i.createFolder.name}`)
+      }
+      if (i.move) {
+        const page = listBookmarks().find((b) => b.kind === 'link' && b.url === i.move!.url)
+        if (!page) throw new Error('No bookmark with that address. Search for it first.')
+        updateBookmark(page.id, { parentId: i.move.to ? folderAt(i.move.to).id : null })
+        done.push(`Moved "${page.title}" to ${i.move.to || 'the top level'}`)
+      }
+      if (i.renameFolder) {
+        updateBookmark(folderAt(i.renameFolder.folder).id, { title: i.renameFolder.to })
+        done.push(`Renamed the folder to ${i.renameFolder.to}`)
+      }
+      if (i.removeFolder) {
+        removeBookmark(folderAt(i.removeFolder).id)
+        done.push(`Deleted the folder ${i.removeFolder}`)
+      }
+      if (done.length === 0) throw new Error('Say what to do: make, move, rename or delete.')
+      bookmarksChanged()
+      return { done }
+    },
+    summary: (out: { done: string[] }) => out.done[0]
+  }),
+
   bookmark_search: defineTool({
     description:
       "Search the user's bookmarks (saved web pages and news stories, including those imported from Chrome) by words in the title, address or folder. Without a query, lists the most recently saved.",
@@ -148,14 +252,34 @@ export const bookmarkTools: ToolRecord = {
       "Save a web page to the user's bookmarks, shown in the app's sidebar. Use when the user asks to bookmark or save a page or link.",
     input: z.object({
       title: z.string().min(1).max(300),
-      url: z.string().describe('The page’s http or https address')
+      url: z.string().describe('The page’s http or https address'),
+      folder: folderInput.optional().describe('A folder to save it in, by its path, if any')
     }),
     label: (i) => `Bookmarking "${i.title}"`,
     run: async (i) => {
-      const saved = addBookmark({ title: i.title, url: i.url })
+      const saved = addBookmark({
+        title: i.title,
+        url: i.url,
+        parentId: i.folder ? folderAt(i.folder).id : undefined
+      })
       bookmarksChanged()
       return { status: 'Bookmarked', url: saved.url }
     },
     summary: () => 'Bookmarked'
+  }),
+
+  bookmark_remove: defineTool({
+    description:
+      "Remove a page from the user's bookmarks by its address, exactly as bookmark_search gave it.",
+    input: z.object({ url: z.string() }),
+    label: () => 'Removing a bookmark',
+    run: async (i) => {
+      const found = listBookmarks().find((b) => b.kind === 'link' && b.url === i.url)
+      if (!found) throw new Error('No bookmark with that address. Search for it first.')
+      removeBookmarkUrl(i.url)
+      bookmarksChanged()
+      return { status: 'Removed', title: found.title }
+    },
+    summary: () => 'Removed'
   })
 }

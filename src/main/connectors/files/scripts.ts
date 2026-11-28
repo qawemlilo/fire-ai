@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto'
 import type { Dirent } from 'fs'
 import { lstat, readdir, stat } from 'fs/promises'
-import { dirname, extname, join } from 'path'
+import { dirname, extname, join, sep } from 'path'
 import { z } from 'zod'
 import type {
   FileScript,
@@ -15,7 +15,7 @@ import type {
 import { filesChanged } from '../../feed'
 import { appInFront, notify } from '../../notify'
 import { actor, listFileGrants, listFileScripts, saveFileScript } from '../../store/db'
-import { allow, expand, follow, permissionsAt } from './access'
+import { allow, expand, follow, permissionsAt, within } from './access'
 import { MAX_STAGE, stage } from './ops'
 
 // Scripts: saved sets of file operations, such as "move PDFs older than a month from
@@ -223,12 +223,15 @@ const WIDE_MS = 120_000
  * somewhere as large as the home folder, it goes level by level instead, several folders at
  * a time and far further, so what is near the top is always seen; the order found is no
  * order at all, and the caller sorts.
+ *
+ * A folder `leave` picks out is neither returned nor looked into.
  */
 export async function find(
   folder: string,
   wanted: ScriptMatch,
   max: number,
-  wide = false
+  wide = false,
+  leave?: (path: string) => boolean
 ): Promise<{ found: Found[]; more: boolean }> {
   const root = await follow(folder)
   const grants = listFileGrants()
@@ -247,7 +250,8 @@ export async function find(
   const skipped = (e: Dirent, at: string): boolean =>
     e.isSymbolicLink() ||
     (!wanted.hidden && e.name.startsWith('.')) ||
-    !permissionsAt(at, grants).includes('read')
+    !permissionsAt(at, grants).includes('read') ||
+    (e.isDirectory() && !!leave?.(at))
 
   /** The thing at a path, if it fits the match. */
   const fitting = async (at: string, name: string, isFolder: boolean): Promise<Found | null> => {
@@ -365,9 +369,47 @@ function fill(template: string, f: Found, n: number): string {
   return template.replace(/\{[^}]*\}/g, (token) => values[token] ?? token)
 }
 
+/** What a {token} in a destination can stand for, where that is narrow enough to tell by. */
+const TOKEN_SHAPES: Record<string, string> = {
+  '{year}': '\\d{4}',
+  '{month}': '\\d{2}',
+  '{day}': '\\d{2}'
+}
+
+/**
+ * A test for the folders a step files things into: its destination and each folder on the
+ * way to it, with {year}, {month} and {day} standing for any date. For ~/Desktop/{year}/{month}
+ * that is ~/Desktop/2025 and ~/Desktop/2025/03, whatever the year and month.
+ *
+ * A step that sorts a folder into folders inside it would otherwise find the folders it made
+ * on an earlier run and sort those too: ~/Desktop/2025 into ~/Desktop/2026/11/2025. A token
+ * that can stand for any name, such as {ext}, tells nothing, so the test stops before it.
+ */
+async function filedInto(to: string): Promise<(path: string) => boolean> {
+  const parts = to.split('/')
+  const at = parts.findIndex((p) => p.includes('{'))
+  const fixed = await follow((at < 0 ? parts : parts.slice(0, at)).join('/') || '/')
+  const tests: ((name: string) => boolean)[] = fixed.split(sep).map((s) => (name) => name === s)
+  for (const part of at < 0 ? [] : parts.slice(at).filter(Boolean)) {
+    const pieces = part.split(/(\{[^}]*\})/).filter(Boolean)
+    if (pieces.some((p) => p.startsWith('{') && !TOKEN_SHAPES[p])) break
+    const shape = new RegExp(
+      `^${pieces.map((p) => TOKEN_SHAPES[p] ?? p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('')}$`,
+      'i'
+    )
+    tests.push((name) => shape.test(name))
+  }
+  return (path) => {
+    const names = path.split(sep)
+    return names.length <= tests.length && names.every((name, i) => tests[i](name))
+  }
+}
+
 /**
  * What a script would do to the disk as it is now. Steps are worked out in order, and a file
- * an earlier step moves or deletes is left alone by the later ones.
+ * an earlier step moves or deletes is left alone by the later ones. So are the folders a
+ * step files things into, and what is already in them: a step works on what is in its
+ * folder, not on what it has sorted before.
  */
 export async function plan(script: Pick<FileScript, 'steps'>): Promise<{
   ops: NewFileOp[]
@@ -398,7 +440,13 @@ export async function plan(script: Pick<FileScript, 'steps'>): Promise<{
         for (const f of found) if (!taken.has(f.path)) listed.set(f.path, f)
         continue
       }
-      const { found, more } = await find(s.folder, s.match ?? {}, MAX_STAGE)
+      const { found, more } = await find(
+        s.folder,
+        s.match ?? {},
+        MAX_STAGE,
+        false,
+        s.to ? await filedInto(s.to) : undefined
+      )
       if (more)
         problems.push(
           `Step ${i + 1}: there is more than one run can take; run it again after confirming.`
@@ -420,6 +468,8 @@ export async function plan(script: Pick<FileScript, 'steps'>): Promise<{
         const dest = join(s.to ? expand(fill(s.to, f, n)) : dirname(f.path), name)
         // Already where the step would put it.
         if (dest === f.path) continue
+        // A folder does not go into itself.
+        if (f.folder && within(dest, f.path)) continue
         if (filled.has(dest)) {
           problems.push(`Step ${i + 1}: ${f.path} and another file would both become ${dest}.`)
           continue

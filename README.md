@@ -14,6 +14,7 @@ npm install
 npm run dev        # development, with hot reload
 npm run build      # typecheck and build into out/
 npm run build:mac  # package a macOS app into dist/
+npm run update:app # build this code and replace the FireAI in /Applications with it
 npm run icons      # regenerate the logo and icon files from brand/flame.svg
 npm run build:extensions # build the Chrome extension into extensions/dist/fire-ai-bookmarker/
 ```
@@ -28,6 +29,7 @@ Account setup is described in [docs/setup.md](docs/setup.md).
 | -------------------------------------------- | ----------------------------------------------------------------------- |
 | [docs/setup.md](docs/setup.md)               | Getting keys and connecting each account                                |
 | [docs/architecture.md](docs/architecture.md) | How the code is organised, and how to add a provider, tool or connector |
+| [docs/knowledge-base.md](docs/knowledge-base.md) | How a project's files are indexed and searched, and how the AI uses them |
 | [docs/status.md](docs/status.md)             | What is built, what has been tested, what is next                       |
 
 These docs are updated in the same change as the code they describe.

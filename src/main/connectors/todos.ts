@@ -7,6 +7,9 @@ import {
   listProjects,
   listTodoLists,
   listTodos,
+  removeTodo,
+  removeTodoList,
+  renameTodoList,
   setTodoDone
 } from '../store/db'
 import type { Project, Todo, TodoList } from '../../shared/types'
@@ -107,15 +110,70 @@ export const todoTools: ToolRecord = {
 
   todo_complete: defineTool({
     description:
-      'Check off a task by id (from todo_list). Checked tasks leave their list the next day.',
-    input: z.object({ id: z.string() }),
-    label: () => 'Checking off a task',
+      'Check off a task by id (from todo_list), or with done set to false put a checked one back. Checked tasks leave their list the next day.',
+    input: z.object({ id: z.string(), done: z.boolean().optional() }),
+    label: (i) => (i.done === false ? 'Reopening a task' : 'Checking off a task'),
     run: async (i) => {
       if (!listTodos().some((t) => t.id === i.id)) throw new Error('No task with that id.')
-      setTodoDone(i.id, true)
+      setTodoDone(i.id, i.done !== false)
       todosChanged()
-      return { status: 'Checked off' }
+      return { status: i.done === false ? 'Open again' : 'Checked off' }
     },
     summary: () => 'Done'
+  }),
+
+  todo_lists_edit: defineTool({
+    description:
+      "Make, rename or delete a To Do list of one of the user's projects. Deleting a list deletes the tasks on it, so say how many there are and be sure the user wants that.",
+    input: z.object({
+      project: z.string().min(1).describe('The title of the project'),
+      create: z.string().max(120).optional().describe('Name of a list to make'),
+      rename: z
+        .object({ list: z.string(), to: z.string().min(1).max(120) })
+        .optional()
+        .describe('A list to rename, by its present name'),
+      remove: z.string().optional().describe('Name of a list to delete, with its tasks')
+    }),
+    label: (i) =>
+      i.create
+        ? `Making the list "${i.create}" in ${i.project}`
+        : i.rename
+          ? `Renaming the list "${i.rename.list}"`
+          : i.remove
+            ? `Deleting the list "${i.remove}"`
+            : `Reading the lists of ${i.project}`,
+    run: async (i) => {
+      const project = projectNamed(i.project)
+      const named = (name: string): TodoList => {
+        const lists = listTodoLists(project.id)
+        const found = lists.find((l) => l.name.toLowerCase() === name.trim().toLowerCase())
+        if (found) return found
+        throw new Error(
+          `${project.title} has no list called "${name}". Its lists: ${lists.map((l) => l.name).join(', ') || 'none'}.`
+        )
+      }
+      if (i.create) addTodoList(project.id, i.create)
+      if (i.rename) renameTodoList(named(i.rename.list).id, i.rename.to)
+      if (i.remove) removeTodoList(named(i.remove).id)
+      if (i.create || i.rename || i.remove) todosChanged()
+      return { project: project.title, lists: listTodoLists(project.id).map((l) => l.name) }
+    },
+    summary: (out: { lists: string[] }) =>
+      `${out.lists.length} list${out.lists.length === 1 ? '' : 's'}`
+  }),
+
+  todo_remove: defineTool({
+    description:
+      'Delete a task by id (from todo_list). For a task that was done, check it off instead; delete only one the user wants gone.',
+    input: z.object({ id: z.string() }),
+    label: () => 'Deleting a task',
+    run: async (i) => {
+      const task = listTodos().find((t) => t.id === i.id)
+      if (!task) throw new Error('No task with that id.')
+      removeTodo(i.id)
+      todosChanged()
+      return { status: 'Deleted', title: task.title }
+    },
+    summary: () => 'Deleted'
   })
 }

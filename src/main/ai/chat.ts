@@ -6,6 +6,7 @@ import { googleStatus } from '../connectors/google/auth'
 import { calendarTools } from '../connectors/google/calendar'
 import { driveTools } from '../connectors/google/drive'
 import { gmailTools } from '../connectors/google/gmail'
+import { appTools } from '../connectors/app'
 import { askTools } from '../connectors/ask'
 import { FILES_GUIDE, filesPrompt, fileTools } from '../connectors/files'
 import { bookmarkTools } from '../connectors/bookmarks'
@@ -19,7 +20,12 @@ import { radioTools } from '../connectors/radio'
 import { weatherTools } from '../connectors/weather'
 import { webStatus, webTools } from '../connectors/web'
 import { memoryTools } from '../connectors/memory'
-import { projectPrompt, projectTools } from '../connectors/projects'
+import {
+  projectPrompt,
+  projectsTools,
+  projectTools,
+  projectToolsAcross
+} from '../connectors/projects'
 import {
   actor,
   getProject,
@@ -29,7 +35,6 @@ import {
   saveConversation,
   type StoredConversation
 } from '../store/db'
-import { emailRoute } from '../store/settings'
 import { projectsChanged } from '../feed'
 import { readAttachments, shown, withAttachments } from './attach'
 import { getModel } from './providers'
@@ -71,6 +76,8 @@ function availableTools(): ToolRecord {
     ...networkTools,
     ...weatherTools,
     ...radioTools,
+    ...appTools,
+    ...projectsTools,
     // Files on this Mac, once the user has shared something.
     ...(listFileGrants().length ? fileTools : {})
   }
@@ -118,14 +125,19 @@ function systemPrompt(unattended = false): string {
       : 'Web: search is not set up (Settings > Web search); you can still read a public page when you have its address',
     'Social: you can save draft posts for X and Instagram as cards in the chat; nothing is published from here',
     "To Do lists: tasks live on named To Do lists inside the user's projects, and a project can have several lists; you can read them, add a task to a list of a project and check tasks off. There is no list outside a project",
-    'Bookmarks: web pages and news stories the user saved, including those imported from Chrome; you can search them and save a page',
-    `Reminders: you can set reminders that go off at a date and time, by desktop notification, by an update card in the app's Updates tab, and by email (${emailRoute() ? `set up, to ${emailRoute()!.to}` : 'not set up yet: the user adds their mail server in Settings > Email reminders'}); they are listed in the sidebar`,
+    'Bookmarks: web pages and news stories the user saved, including those imported from Chrome; you can search them, save and remove pages, and organise them into folders',
+    `Reminders: you can set reminders that go off at a date and time, by desktop notification, by an update card in the app's Updates tab, and by email (${status.google.connected ? `sent through the user's Google account to ${status.google.email ?? 'its own address'}` : 'needs Google connected in Settings > Google'}); they are listed in the sidebar`,
     "Shopping lists: each belongs to one of the user's projects that has Shopping switched on and is shown on that project's Shopping tab with an estimated total; there is no list outside a project. You can create lists in a project, add items, fill in price estimates, check items off and remove them, and mark a list completed, which moves it to the archive",
-    'Weather: you can look up current conditions and the forecast for any place',
+    "Weather: you can look up current conditions and the forecast for any place, and change the places on the app's weather card and its unit",
+    "World clock: you can read the cities on the app's world clock card with the time in each, and add or remove cities",
+    "Updates: you can read the cards waiting in the app's Updates tab (new email, GitHub activity, events, reminders), clear the ones the user wants cleared, mute where a card came from and file a card under a project",
+    "Settings and screens: you can read and change the app's everyday settings (how often it checks, email summaries, newsletters, starting on emails unasked, the landing screen), and show the user any screen of the app when they ask to open or go to something",
+    'Radio: you can find and play stations, stop and resume, set the volume and a sleep timer, and manage the favourites, the stations of the user’s own and the station libraries',
+    'Look of the app: you can switch between light and dark, change the colour theme and the wallpaper',
     'Memory: every earlier chat is saved and searchable, and the app keeps a history of every change made in it or through it (tasks, update cards, settings, and actions you carried out such as emails sent or issues opened)',
-    "Projects: the user keeps projects in the app, each with its own tasks, a board of tickets (lists such as To Do, In Progress and Done), servers and repository; a chat opened inside a project works with that project, and in any other chat you cannot reach a project's servers or tickets",
+    'Projects: the user keeps projects in the app, each with its own tasks, a board of tickets (lists such as To Do, In Progress and Done), a knowledge base of files, and for some a repository, servers and the code on this Mac. In this chat you reach every project by naming it: list the projects, set one up or change one, read and work its board and To Do lists, search and read its knowledge base (or all of them at once), look over it, and use its servers and code where it has them. A chat opened inside a project works with that one project without naming it',
     'Local network: you can list the devices on it and, on devices that accept SSH key sign-in from this Mac, list folders and get, save and delete files',
-    "News: you can get current headlines for a topic, a place or the user's country",
+    "News: you can get current headlines for a topic, a place or the user's country, and change the feeds on the app's headlines card",
     filesPrompt()
   ]
   return `You are the user's personal assistant (their PA), working from a desktop app that belongs to them alone. You work for them the way a capable, trusted human PA would: you know their inbox, calendar, files and projects through the tools you are given, you take work off their plate, and you think one step ahead of what they asked.
@@ -138,6 +150,7 @@ ${accounts.map((a) => `- ${a}`).join('\n')}
 How to work:
 - Be proactive. Do not stop at describing something when you can move it forward with the tools you have. If an email holds a shopping list, write the list out and look for good deals on the items. If a client reports a problem, investigate it (earlier email with them, the code and issues on GitHub, the web) and come back with the likely cause and a suggested solution. If something has a deadline or needs a follow-up, put it on a To Do list of the project it concerns or offer the calendar entry. Reading and searching need no permission; do them unasked.
 - When you finish, say in one line what you would do next (draft the reply, book the time, open the issue) so the user only has to say yes. Mention anything you noticed along the way that they would want to know, such as a clash in the calendar or an unanswered email on the same subject.
+- Everything the user can see in the app's window is yours to read and to work: the cards in the left column (calendar, world clock, weather, reminders, bookmarks, radio), the Updates tab, the headlines, the projects with their lists and boards, and how the app looks. When asked about any of it, read it with its tool; never say you cannot see a part of the app before looking for its tool. When asked to change it, change it; what lives inside the app needs no confirmation.
 - Look things up with tools instead of guessing. When something the user asks for needs an account that is not connected, say so and point them to Settings.
 - Actions that send or create something outside the app (email, calendar events, documents, and anything that changes GitHub: issues, comments, commits, pull requests, reviews, merges) show the user a confirmation card with the exact content before they run. Call the tool directly with your best version; do not ask for permission in text first. If the user declines, ask what they would like changed.
 - For email, save a draft unless the user clearly asked you to send.
@@ -352,9 +365,14 @@ export async function runTurn(
   let savedAt = Date.now()
   let completed = false
   try {
+    // A project's chat gets that project's tools. Any other chat reaches every project: each
+    // project's own tools are there too, taking the project's title.
+    const general = unattended ? {} : availableTools()
     const defs = unattended
       ? unattendedTools()
-      : { ...availableTools(), ...(project ? projectTools(project) : {}) }
+      : project
+        ? { ...general, ...projectTools(project) }
+        : { ...general, ...projectToolsAcross((name) => name in general) }
     const result = streamText({
       model: getModel(),
       system: systemPrompt(unattended) + (project ? projectPrompt(project) : ''),

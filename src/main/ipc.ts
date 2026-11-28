@@ -100,6 +100,9 @@ import {
   onRemindersChanged,
   projectsChanged,
   onShoppingChanged,
+  onNavigate,
+  onProjectsEdited,
+  onSettingsChanged,
   onTodosChanged,
   shoppingChanged,
   todosChanged
@@ -122,7 +125,6 @@ import {
 import { openFile, setOpener } from './connectors/files/openers'
 import { runScript, saveScript, startScripts } from './connectors/files/scripts'
 import { extensionStatus, newExtensionCode, startExtension, turnOffExtension } from './extension'
-import { sendEmail } from './connectors/email'
 import { readMessageDisplayText } from './connectors/google/gmail'
 import { clip } from './ai/tooldef'
 import { checkNow, scheduleMonitor, startMonitor } from './monitor'
@@ -202,6 +204,7 @@ import {
   removeStation,
   playStation,
   radioCountries,
+  isRadioWindow,
   radioState,
   searchStations,
   setRadioMode,
@@ -237,6 +240,17 @@ export function registerIpc(): void {
   onRemindersChanged(() => broadcast('reminders:changed'))
   onProjectsChanged(() => broadcast('projects:changed'))
   onFilesChanged(() => broadcast('files:changed'))
+  onSettingsChanged(() => {
+    // The interval between background checks may be what changed.
+    scheduleMonitor()
+    broadcast('settings:changed', settingsView())
+  })
+  onNavigate((to) => {
+    // Only the app's own window has screens to show; the radio's window is left alone.
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!isRadioWindow(win)) win.webContents.send('app:navigate', to)
+    }
+  })
   onRadioChanged((state) => broadcast('radio:changed', state))
   onGoogleSignedOut(() => broadcast('accounts:changed', accountStatus()))
   startScripts()
@@ -269,16 +283,6 @@ export function registerIpc(): void {
     if ('newsHidden' in patch) patch.newsHidden = cleanNewsHidden(patch.newsHidden)
     if ('skipNewsletters' in patch) patch.skipNewsletters = Boolean(patch.skipNewsletters)
     if ('proactive' in patch) patch.proactive = Boolean(patch.proactive)
-    for (const key of ['smtpHost', 'smtpUser', 'smtpFrom', 'reminderEmail'] as const) {
-      if (key in patch)
-        patch[key] = String(patch[key] ?? '')
-          .trim()
-          .slice(0, 254)
-    }
-    if ('smtpPort' in patch) {
-      const port = Math.trunc(Number(patch.smtpPort))
-      patch.smtpPort = port >= 1 && port <= 65535 ? port : 587
-    }
     delete patch.newsDetected
     // Votes change only through news:vote and news:resetVotes.
     delete patch.newsVotes
@@ -336,13 +340,6 @@ export function registerIpc(): void {
     }
     return settingsView()
   })
-
-  ipcMain.handle('settings:testEmail', () =>
-    sendEmail(
-      'Test from FireAI',
-      'Your mail server is set up. Reminders you ask to get by email will arrive at this address.'
-    )
-  )
 
   ipcMain.handle('wallpapers:list', () => listWallpapers())
   ipcMain.handle('wallpapers:install', async (_e, file: string) => {
@@ -739,6 +736,7 @@ export function registerIpc(): void {
       .then((changed) => changed && feedChanged())
       .catch((err) => console.error('Could not file update cards under projects:', err))
   }
+  onProjectsEdited(refile)
   ipcMain.handle('projects:list', () => projectViews())
   ipcMain.handle('projects:create', (_e, input: ProjectInput) => {
     const project = createProject(input)

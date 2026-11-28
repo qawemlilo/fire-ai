@@ -23,6 +23,7 @@
     "build:extensions": "npm run build:extension:fire-ai-bookmarker",
     "icons": "electron scripts/build-icons.mjs",
     "release": "node scripts/release.mjs",
+    "update:app": "node scripts/update-app.mjs",
     "test:perf": "electron-vite build --outDir out-test && playwright test"
   },
   "dependencies": {
@@ -38,7 +39,6 @@
     "ai": "^7.0.177",
     "linkedom": "^0.18.15",
     "lucide-react": "^1.77.0",
-    "nodemailer": "^7.0.13",
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1",
     "unpdf": "^2.2.1",
@@ -54,7 +54,6 @@
     "@tailwindcss/vite": "^4.3.5",
     "@types/chrome": "^0.3.7",
     "@types/node": "^24.19.2",
-    "@types/nodemailer": "^8.0.2",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",

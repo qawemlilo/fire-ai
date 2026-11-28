@@ -49,6 +49,17 @@ export async function searchPlaces(query: string): Promise<WeatherLocation[]> {
   }))
 }
 
+/** The place a name such as "Paris, France" most likely means. Throws when nothing matches. */
+export async function findPlace(place: string): Promise<WeatherLocation> {
+  // "Paris, France" is searched as "Paris"; the rest picks among the matches.
+  const [name, ...rest] = place.split(',').map((p) => p.trim())
+  const found = await searchPlaces(name)
+  const hint = rest.join(' ').toLowerCase()
+  const best = (hint && found.find((f) => f.region?.toLowerCase().includes(hint))) || found[0]
+  if (!best) throw new Error(`No place found called "${place}".`)
+  return best
+}
+
 interface Forecast {
   timezone: string
   current: {
@@ -240,15 +251,7 @@ export const weatherTools: ToolRecord = {
     label: (i) => (i.place ? `Checking the weather in ${i.place}` : 'Checking the weather'),
     run: async (i) => {
       let locations = getSettings().weatherLocations
-      if (i.place) {
-        // "Paris, France" is searched as "Paris"; the rest picks among the matches.
-        const [name, ...rest] = i.place.split(',').map((p) => p.trim())
-        const found = await searchPlaces(name)
-        const hint = rest.join(' ').toLowerCase()
-        const best = (hint && found.find((f) => f.region?.toLowerCase().includes(hint))) || found[0]
-        if (!best) throw new Error(`No place found called "${i.place}".`)
-        locations = [best]
-      }
+      if (i.place) locations = [await findPlace(i.place)]
       if (locations.length === 0) {
         throw new Error('No place was given and the user has not saved any weather locations.')
       }

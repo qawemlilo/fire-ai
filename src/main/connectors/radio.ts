@@ -16,7 +16,10 @@ import {
   removeStation,
   searchStations,
   setRadioMode,
-  setRadioPlaying
+  setRadioPlaying,
+  sleepRadio,
+  toggleFavourite,
+  updateRadio
 } from '../radio'
 
 // The radio, for the assistant: the libraries the station list is drawn from, with ways to add
@@ -234,5 +237,76 @@ export const radioTools: ToolRecord = {
       return { playing: station.name }
     },
     summary: (out: { playing?: string }) => (out.playing ? `Playing ${out.playing}` : 'Stopped')
+  }),
+
+  radio_now: defineTool({
+    description:
+      "What the app's radio is doing: the station tuned in and whether it is playing, the volume, the sleep timer, the favourites and the stations played lately, each with its id.",
+    input: z.object({}),
+    label: () => 'Checking the radio',
+    run: async () => {
+      const s = radioState()
+      const brief = (st: { id: string; name: string; country: string }): unknown => ({
+        id: st.id,
+        name: st.name,
+        country: st.country
+      })
+      return {
+        station: s.station ? brief(s.station) : null,
+        playing: s.playing,
+        volumePercent: Math.round(s.volume * 100),
+        stopsAt: s.sleepAt ? new Date(s.sleepAt).toISOString() : null,
+        favourites: s.favourites.map(brief),
+        playedLately: s.recent.slice(0, 15).map(brief)
+      }
+    },
+    summary: (out: { station: { name: string } | null; playing: boolean }) =>
+      out.station
+        ? `${out.station.name}, ${out.playing ? 'playing' : 'stopped'}`
+        : 'Nothing tuned in'
+  }),
+
+  radio_control: defineTool({
+    description:
+      "Work the app's radio: start the tuned-in station again, set the volume, set or cancel the sleep timer, and add a station to the favourites or take it off. To stop it or play another station use radio_play.",
+    input: z.object({
+      resume: z.boolean().optional().describe('True to play the station that is tuned in'),
+      volumePercent: z.number().min(0).max(100).optional(),
+      sleepMinutes: z
+        .number()
+        .min(0)
+        .max(720)
+        .optional()
+        .describe('Stop the radio after this many minutes; 0 cancels the timer'),
+      favourite: z
+        .object({ id: z.string().describe("The station's id"), on: z.boolean() })
+        .optional()
+    }),
+    label: () => 'Working the radio',
+    run: async (i) => {
+      if (i.favourite) {
+        const station = findStation(i.favourite.id)
+        if (!station) throw new Error('That station is not known. Look it up again.')
+        const is = radioState().favourites.some((f) => f.id === station.id)
+        if (is !== i.favourite.on) toggleFavourite(station)
+      }
+      if (i.volumePercent !== undefined) updateRadio({ volume: i.volumePercent / 100 })
+      if (i.resume) {
+        const s = radioState()
+        if (!s.station) throw new Error('No station is tuned in. Play one with radio_play.')
+        if (s.mode === 'closed') setRadioMode(s.dock)
+        setRadioPlaying(true)
+      }
+      if (i.sleepMinutes !== undefined) sleepRadio(i.sleepMinutes)
+      const s = radioState()
+      return {
+        station: s.station?.name ?? null,
+        playing: s.playing,
+        volumePercent: Math.round(s.volume * 100),
+        stopsAt: s.sleepAt ? new Date(s.sleepAt).toISOString() : null,
+        favourites: s.favourites.map((f) => f.name)
+      }
+    },
+    summary: () => 'Done'
   })
 }
