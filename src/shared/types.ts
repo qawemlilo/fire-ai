@@ -1389,7 +1389,9 @@ export interface Api {
     removeLibrary(id: string): Promise<boolean>
     /** Asks a stream address whether it answers with sound. */
     checkStream(url: string): Promise<RadioStreamCheck>
-    update(patch: Partial<Pick<RadioState, 'skin' | 'volume' | 'country' | 'onTop'>>): Promise<void>
+    update(
+      patch: Partial<Pick<RadioState, 'skin' | 'volume' | 'country' | 'onTop' | 'speed'>>
+    ): Promise<void>
     /** Stops the station after this many minutes; 0 cancels the timer. */
     sleep(minutes: number): Promise<void>
     clearRecent(): Promise<void>
@@ -1397,6 +1399,38 @@ export interface Api {
     setMode(mode: RadioMode): Promise<void>
     /** The state after any change, sent to every window. */
     onChanged(cb: (state: RadioState) => void): () => void
+  }
+  podcasts: {
+    state(): Promise<PodcastState>
+    /** Shows matching the words, from Apple's podcast directory. Rejects if it cannot be reached. */
+    search(term: string): Promise<PodcastResult[]>
+    /** Follows a show by its feed address and reads it. Rejects if no episodes are found there. */
+    follow(show: {
+      feed: string
+      name?: string
+      author?: string
+      image?: string
+    }): Promise<PodcastShow>
+    unfollow(id: string): Promise<boolean>
+    /**
+     * A followed show's episodes, newest first, as last read. A list that has grown old is read
+     * again in the background, and `PodcastShow.updatedAt` changes when that is done.
+     */
+    episodes(id: string): Promise<RadioStation[]>
+    /** Reads a followed show's feed again now. A failure is kept in the show's `error`. */
+    refresh(id: string): Promise<PodcastShow>
+    /** Notes how far into an episode the user is. Near the end counts as played. */
+    progress(episodeId: string, position: number, duration: number): Promise<void>
+    /** Marks episodes as played, or as not begun. */
+    setPlayed(episodeIds: string[], played: boolean): Promise<void>
+    /** Marks every episode of a show as played. */
+    playedAll(showId: string): Promise<void>
+    /** Starts keeping an episode on this computer. How it is going shows in `downloads`. */
+    download(episodeId: string): Promise<void>
+    /** Stops a download under way, or deletes one that is done. */
+    removeDownload(episodeId: string): Promise<void>
+    /** The state after any change, sent to every window. */
+    onChanged(cb: (state: PodcastState) => void): () => void
   }
   activity: {
     /**
@@ -1434,6 +1468,98 @@ export interface RadioStation {
   homepage?: string
   /** Where the station's logo is. The window shows `radio://icon/<id>`. */
   favicon?: string
+  /**
+   * Set when this is a podcast episode and not a station: `name` is the episode's title, `url`
+   * its sound and `favicon` its show's picture. An episode has a length and can be wound.
+   */
+  podcast?: RadioEpisodeFacts
+}
+
+/** What makes a `RadioStation` a podcast episode. */
+export interface RadioEpisodeFacts {
+  /** Id of its show (`PodcastShow.id`). */
+  showId: string
+  /** The show's name. */
+  show: string
+  /** When it came out, in milliseconds since 1970, if the feed says. */
+  published?: number
+  /** How long it is, in seconds, if the feed says. */
+  duration?: number
+}
+
+// Podcasts: shows the user follows, each read from its feed. An episode plays in the radio's
+// player as a `RadioStation` with `podcast` set.
+
+export interface PodcastShow {
+  id: string
+  name: string
+  author: string
+  /** The address of the show's feed. */
+  feed: string
+  /** Where the show's picture is. The window shows `radio://icon/<id>`. */
+  image?: string
+  description: string
+  /** How many episodes the feed gave when last read. */
+  count: number
+  /** When the newest episode came out, in milliseconds since 1970, if known. */
+  latest: number | null
+  /** Ids of episodes that came out since the show was followed and have not been started. */
+  fresh: string[]
+  /** When the feed was last read, or tried, in milliseconds since 1970; null if never. */
+  updatedAt: number | null
+  /** Why the last reading failed. The earlier episodes stay in use. */
+  error?: string
+}
+
+/** How far the user is through an episode. */
+export interface PodcastProgress {
+  /** Seconds in. */
+  position: number
+  /** The episode's length in seconds; 0 if not known. */
+  duration: number
+  /** Whether it was heard to the end, or marked so. */
+  played: boolean
+  /** When this was last noted, in milliseconds since 1970. */
+  at: number
+}
+
+/** An episode kept on this computer, or on its way there, to be played without the internet. */
+export interface PodcastDownload {
+  /** The episode itself, so it can be listed and played with no feed to hand. */
+  episode: RadioStation
+  /** How much has arrived, in bytes. */
+  bytes: number
+  /** The episode's size in bytes; 0 while not known. */
+  total: number
+  /** Whether all of it is here. Until then it plays from its host. */
+  done: boolean
+  /** The kind of sound it is, as its host named it. */
+  type?: string
+  /** Why the download stopped short. It can be asked for again. */
+  error?: string
+}
+
+/** Everything about podcasts that is remembered, apart from each show's list of episodes. */
+export interface PodcastState {
+  shows: PodcastShow[]
+  /** Episodes begun and not finished, the latest listened to first. */
+  resume: RadioStation[]
+  /** Where each episode that was started stands, by the episode's id. */
+  progress: Record<string, PodcastProgress>
+  /** Episodes downloaded, being downloaded, or whose download failed, by the episode's id. */
+  downloads: Record<string, PodcastDownload>
+}
+
+/** A show found by a search, or named by its feed address, that can be followed. */
+export interface PodcastResult {
+  /** The id the show has once followed. */
+  id: string
+  name: string
+  author: string
+  feed: string
+  image?: string
+  /** How many episodes the directory says it has. */
+  count?: number
 }
 
 /**
@@ -1527,6 +1653,8 @@ export interface RadioState {
   sleepAt: number | null
   /** Whether the player's own window stays above other windows. */
   onTop: boolean
+  /** How fast podcast episodes play; 1 is as recorded. Stations always play at 1. */
+  speed: number
   /** The libraries of stations the user added, searched along with the directory. */
   libraries: RadioLibrary[]
 }

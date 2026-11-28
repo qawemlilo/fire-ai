@@ -33,6 +33,18 @@
   background: var(--rs-accent, currentColor);
 }
 
+/* The slider through a podcast episode: the same groove, filled up to where the player is. */
+.rs-scrub::-webkit-slider-runnable-track {
+  background: linear-gradient(
+    to right,
+    var(--rs-accent, currentColor) var(--rs-at, 0%),
+    color-mix(in srgb, currentColor 28%, transparent) var(--rs-at, 0%)
+  );
+}
+.rs-scrub:disabled {
+  opacity: 0.5;
+}
+
 /* Studio */
 .rs-studio-art {
   width: clamp(88px, 34cqw, 168px);

@@ -1,8 +1,8 @@
 import { Maximize2, PanelLeft, PictureInPicture2, X } from 'lucide-react'
 import type { RadioState } from '../../../shared/types'
 import { barStyle } from './skins'
-import { FavouriteButton, StationIcon, Transport, Volume } from './skins/parts'
-import { radio, stationFacts, statusText } from './store'
+import { FavouriteButton, Scrubber, StationIcon, Transport, Volume } from './skins/parts'
+import { radio, smallLine } from './store'
 import Waves from './skins/Waves'
 import { usePlayer } from './usePlayer'
 
@@ -28,22 +28,26 @@ export default function RadioBar({ state }: { state: RadioState }): React.JSX.El
         <span className="min-w-0">
           <span className="block truncate text-[14.5px] font-semibold">{s?.name ?? 'Radio'}</span>
           <span className="rs-bar-muted block truncate text-[12.5px]" role="status">
-            {p.status === 'idle' && s
-              ? stationFacts(s) || statusText(p.status, true)
-              : statusText(p.status, Boolean(s))}
+            {smallLine(p.status, s)}
           </span>
         </span>
       </button>
-      <Waves bars={14} className="rs-bar-muted h-7 w-20 shrink-0" />
+      {!s?.podcast && <Waves bars={14} className="rs-bar-muted h-7 w-20 shrink-0" />}
       <Transport
         p={p}
         size={17}
         button="rs-bar-key"
         main="grid size-10 place-items-center rounded-full bg-[var(--rs-bar-ink,var(--ink))] text-[var(--rs-bar-bg,var(--surface))] disabled:opacity-40"
       />
-      <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
+      {/* An episode's slider takes the room the buttons on the right would otherwise spread into. */}
+      {s?.podcast && (
+        <Scrubber className="min-w-40 flex-[1.4] [--rs-accent:var(--rs-bar-accent,var(--fire))]" />
+      )}
+      <div
+        className={`flex min-w-0 items-center justify-end gap-1 ${s?.podcast ? 'shrink-0' : 'flex-1'}`}
+      >
         <FavouriteButton p={p} className="rs-bar-key" />
-        <Volume p={p} className="mx-2 w-32" />
+        <Volume p={p} className={s?.podcast ? 'mx-2 w-24' : 'mx-2 w-32'} />
         <button
           className="rs-bar-key"
           aria-label="Open the radio"

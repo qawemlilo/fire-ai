@@ -1,7 +1,11 @@
 import type { RadioStation } from '../../../../shared/types'
 import type { RadioStatus } from '../store'
 
-/** Everything a skin is given: what is tuned in, what the sound is doing, and the controls. */
+/**
+ * Everything a skin is given: what is tuned in, what the sound is doing, and the controls.
+ * What is tuned in may be a podcast episode (`station.podcast`). The parts in parts.tsx allow
+ * for that themselves; a skin only swaps its moving bars for the `Scrubber` then.
+ */
 export interface SkinProps {
   station: RadioStation | null
   status: RadioStatus
@@ -10,11 +14,16 @@ export interface SkinProps {
   volume: number
   /** Whether Next and Previous have anywhere to go. */
   canStep: boolean
+  /** How fast a podcast episode plays; 1 is as recorded. A station always plays at 1. */
+  speed: number
   toggle(): void
   next(): void
   previous(): void
   toggleFavourite(): void
   setVolume(volume: number): void
+  /** Winds a podcast episode on, or back, by so many seconds. Nothing happens for a station. */
+  skip(seconds: number): void
+  setSpeed(speed: number): void
 }
 
 /**

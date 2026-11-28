@@ -5,6 +5,7 @@ import { is } from '@electron-toolkit/utils'
 import { createHash, randomUUID } from 'crypto'
 import type {
   RadioCountry,
+  RadioEpisodeFacts,
   RadioLibrary,
   RadioLibraryDetails,
   RadioMode,
@@ -16,6 +17,7 @@ import type {
 } from '../shared/types'
 import { fetchLibrary } from './radioLibrary'
 import { listening } from './activity'
+import { episodeStarted, openEpisode, podcastPicture, podcastStation } from './podcasts'
 
 // Radio: internet radio stations from the Radio Browser directory (radio-browser.info), a free
 // community directory that needs no account or key. The user can add libraries of their own:
@@ -26,7 +28,7 @@ import { listening } from './activity'
 //   radio://stream/<station id>   the station's sound
 //   radio://icon/<station id>     the station's logo
 // Only stations this file already knows (search results, favourites, the queue, recent ones)
-// can be fetched that way.
+// can be fetched that way, and the podcast episodes and shows that podcasts.ts knows.
 //
 // What is remembered lives in <userData>/radio.json, apart from the settings, since it changes
 // with every station and volume nudge.
@@ -101,16 +103,32 @@ interface DirectoryStation {
 const isWeb = (url: unknown): url is string =>
   typeof url === 'string' && url.length < 2000 && /^https?:\/\//i.test(url)
 
+const text = (value: unknown, max: number): string =>
+  typeof value === 'string' ? value.trim().slice(0, max) : ''
+
+/** What makes a station a podcast episode, if it is one. */
+function cleanEpisodeFacts(input: unknown): RadioEpisodeFacts | undefined {
+  const p = input as Partial<RadioEpisodeFacts> | null | undefined
+  if (!p || typeof p.showId !== 'string' || !/^[\w-]{1,64}$/.test(p.showId)) return undefined
+  const positive = (n: unknown): number | undefined =>
+    typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : undefined
+  return {
+    showId: p.showId,
+    show: text(p.show, 120),
+    published: positive(p.published),
+    duration: positive(p.duration)
+  }
+}
+
 /** A station as the window may hold it: well-formed, with nothing but web addresses in it. */
 function cleanStation(input: unknown): RadioStation | null {
   const s = input as Partial<RadioStation> | null
   if (!s || typeof s.id !== 'string' || !/^[\w-]{1,64}$/.test(s.id)) return null
   if (typeof s.name !== 'string' || !isWeb(s.url)) return null
-  const text = (value: unknown, max: number): string =>
-    typeof value === 'string' ? value.trim().slice(0, max) : ''
+  const podcast = cleanEpisodeFacts(s.podcast)
   return {
     id: s.id,
-    name: text(s.name, 120) || 'Unnamed station',
+    name: text(s.name, podcast ? 200 : 120) || (podcast ? 'Untitled episode' : 'Unnamed station'),
     country: text(s.country, 80),
     countryCode: /^[A-Za-z]{2}$/.test(text(s.countryCode, 2)) ? s.countryCode!.toUpperCase() : '',
     state: text(s.state, 80) || undefined,
@@ -121,7 +139,8 @@ function cleanStation(input: unknown): RadioStation | null {
     bitrate: typeof s.bitrate === 'number' && s.bitrate > 0 ? Math.round(s.bitrate) : undefined,
     url: s.url,
     homepage: isWeb(s.homepage) ? s.homepage : undefined,
-    favicon: isWeb(s.favicon) ? s.favicon : undefined
+    favicon: isWeb(s.favicon) ? s.favicon : undefined,
+    ...(podcast ? { podcast } : {})
   }
 }
 
@@ -258,10 +277,16 @@ export function radioState(): RadioState {
         : app.getLocaleCountryCode().toUpperCase(),
     sleepAt: null,
     onTop: saved.onTop === true,
+    speed: cleanSpeed(saved.speed) ?? 1,
     libraries: cleanLibraries(saved.libraries)
   }
   return state
 }
+
+const cleanSpeed = (speed: unknown): number | undefined =>
+  typeof speed === 'number' && Number.isFinite(speed)
+    ? Math.min(3, Math.max(0.5, speed))
+    : undefined
 
 function change(patch: Partial<RadioState>): void {
   state = { ...radioState(), ...patch }
@@ -272,7 +297,8 @@ function change(patch: Partial<RadioState>): void {
   } catch (err) {
     console.error('Could not save the radio file.', err)
   }
-  listening(state.playing ? state.station : null)
+  // The record of what was listened to is of stations; podcast episodes are left out of it.
+  listening(state.playing && !state.station?.podcast ? state.station : null)
   changed(state)
 }
 
@@ -286,8 +312,12 @@ export function playStation(input: unknown, queue?: unknown): void {
     playing: true,
     mode: s.mode === 'closed' ? 'full' : s.mode,
     queue: list,
-    recent: [station, ...s.recent.filter((r) => r.id !== station.id)].slice(0, MAX_RECENT)
+    // Recent is a list of stations; an episode's place is kept by podcasts.ts instead.
+    recent: station.podcast
+      ? s.recent
+      : [station, ...s.recent.filter((r) => r.id !== station.id)].slice(0, MAX_RECENT)
   })
+  if (station.podcast) return episodeStarted(station)
   // The directory ranks stations by how often they are played, and asks players to say so.
   void directory(`url/${station.id}`).catch(() => {})
 }
@@ -302,7 +332,8 @@ export function setRadioPlaying(playing: unknown): void {
 
 export function toggleFavourite(input: unknown): void {
   const station = cleanStation(input)
-  if (!station) return
+  // Favourites are stations; a podcast is kept by following its show.
+  if (!station || station.podcast) return
   const { favourites } = radioState()
   change({
     favourites: favourites.some((f) => f.id === station.id)
@@ -719,6 +750,8 @@ export function updateRadio(input: unknown): void {
   if (typeof p.country === 'string' && /^([A-Za-z]{2})?$/.test(p.country)) {
     patch.country = p.country.toUpperCase()
   }
+  const speed = cleanSpeed(p.speed)
+  if (speed) patch.speed = speed
   if (typeof p.onTop === 'boolean') {
     patch.onTop = p.onTop
     radioWindow?.setAlwaysOnTop(p.onTop)
@@ -816,7 +849,8 @@ function known(id: string): RadioStation | undefined {
     (s.station?.id === id ? s.station : undefined) ??
     seen.get(id) ??
     [...s.queue, ...s.favourites, ...s.recent].find((x) => x.id === id) ??
-    shelfStation(id)
+    shelfStation(id) ??
+    podcastStation(id)
   )
 }
 
@@ -889,6 +923,7 @@ async function openStream(station: RadioStation): Promise<Response> {
 }
 
 async function openIcon(station: RadioStation): Promise<Response> {
+  if (station.podcast || station.id.startsWith('show-')) return podcastPicture(station.favicon)
   if (!station.favicon) return new Response(null, { status: 404 })
   try {
     const res = await net.fetch(station.favicon, { signal: AbortSignal.timeout(10_000) })
@@ -918,7 +953,9 @@ export function serveRadio(): void {
     const url = new URL(request.url)
     const station = known(decodeURIComponent(url.pathname.slice(1)))
     if (!station) return new Response(null, { status: 404 })
-    if (url.host === 'stream') return openStream(station)
+    if (url.host === 'stream') {
+      return station.podcast ? openEpisode(station, request) : openStream(station)
+    }
     if (url.host === 'icon') return openIcon(station)
     return new Response(null, { status: 404 })
   })

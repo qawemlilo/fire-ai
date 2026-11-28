@@ -53,6 +53,7 @@
 | `extensions/fire-ai-bookmarker/`            | The Chrome extension, with its own build (`npm run build:extensions`); not part of the packaged app                                                                                       |
 | `src/main/wallpapers.ts`                    | Wallpaper library, downloads, the user's own pictures, and the `wallpaper:` scheme that serves them                                                                                       |
 | `src/main/radio.ts`                         | Radio: the station directory, what is remembered (`radio.json`), the player's own window, and the `radio:` scheme that fetches a station's sound and logo                                 |
+| `src/main/podcasts.ts`                      | Podcasts in the radio: finding shows, reading their feeds, what is remembered (`podcasts.json`), and an episode's sound and picture for the `radio:` scheme                               |
 | `src/renderer/src/radio/`                   | The radio in the window: `store.ts` (shared state and the one audio element), `RadioScreen` (player and station list), `RadioBar` (the bar along the bottom), `RadioWindow`, and `skins/` |
 | `src/shared/themes.ts`                      | The built-in colour themes and how a theme becomes CSS variables                                                                                                                          |
 | `src/renderer/src/theme.ts`                 | Applies the chosen theme and wallpaper to the window                                                                                                                                      |
@@ -190,7 +191,9 @@ tells it when a station is played, as the directory asks players to.
   (`RadioDock`, drawn by `Sidebar`), `window` is its own window, `closed` is put away and silent.
   `RadioState.dock` is the small placement last used, `side` to begin with: minimising, going
   anywhere else in the app while it is `full` (`App.tsx`), closing the player's own window and
-  the next launch all put the player there.
+  the next launch all put the player there. The full player's header has no close button: its
+  last button minimises to that placement, and the bar and the docked player are where the radio
+  is closed.
 - **Its own window** is a second window on the same bundle, opened with `#radio`, which shows
   only `RadioWindow`. Only one window sounds: the player's window while the mode is `window`,
   otherwise the app's (`tune` in `radio/store.ts`). Moving the player reopens the stream in the
@@ -234,6 +237,55 @@ tells it when a station is played, as the directory asks players to.
   `radio_search`, `radio_add_station`, `radio_update_station`, `radio_remove_station`,
   `radio_play`). The tools change nothing outside the app, so they ask for no approval, and
   they are not among the tools used unattended.
+
+### Podcasts
+
+The radio's list has a Podcasts tab (`radio/Podcasts.tsx`): the shows the user follows, one
+show's episodes, and a page that finds a show to follow. `main/podcasts.ts` does the work.
+
+- **An episode is a station.** It plays as a `RadioStation` with `podcast` set
+  (`RadioEpisodeFacts`: its show, when it came out, its length), so the player, the skins, the
+  bar, the docked player, the player's own window, the sleep timer and the media keys serve
+  both. Episodes are left out of Recent, cannot be starred, are not reported to the Radio
+  Browser directory and are not written to the record of what was listened to.
+- **Finding shows.** Search asks Apple's podcast directory (the iTunes Search API, no key). A
+  show can also be followed by the address of its feed. A show's id is made from its feed's
+  address.
+- **Feeds** are RSS, read with regular expressions like the news feeds: up to 12 MB of a feed
+  and its newest 300 episodes with a sound file. A show opened in the window is read again when
+  its list is over 30 minutes old; every show is read again in the background when over 3 hours
+  old (checked hourly). Episodes that were not there the last time are the show's new ones
+  (`PodcastShow.fresh`) until they are started or marked played.
+- **What is remembered** (`PodcastState`, sent to every window as `podcasts:changed`) is in
+  `<userData>/podcasts.json`: the shows, how far the user is through each episode they started
+  (`progress`, the latest 1000) and the episodes left unfinished (`resume`, shown as "Continue
+  listening"). Each show's episodes, as last read, are in `<userData>/podcast-episodes.json`.
+- **Sound that can be wound.** For an episode, `radio://stream/<id>` passes the `Range` the
+  player asks for on to the episode's host and hands back the part with its length and place
+  (`openEpisode`), which a station's endless stream has no use for. Any number of these may be
+  open at once, each ended when the window lets go of it.
+- **In the window** (`radio/store.ts`): an episode starts where it was left, stays in the
+  element while paused, and gives way to the next in its list when it ends (a list of episodes
+  does not go round as stations do). The place is sent to be remembered every 5 seconds while
+  playing, and on pausing, winding and leaving the episode; within 15 seconds of the end counts
+  as played. `time` and `duration` in the store are what the `Scrubber` (`skins/parts.tsx`)
+  shows. Speed (`RadioState.speed`) applies to episodes only.
+- **Skins** need know little: `Transport` adds the wind-back and wind-on buttons for an
+  episode, `FavouriteButton` becomes the speed button, and a skin shows `Scrubber` in place of
+  its moving bars while `station.podcast` is set.
+- **Pictures.** A show's picture is fetched as `radio://icon/<show or episode id>`. Feeds often
+  name one several megabytes large, so a picture over 200 KB is made 600 pixels wide first
+  (`podcastPicture`).
+- **Downloads.** An episode can be downloaded for listening offline, from its row. Its sound
+  is written to `<userData>/podcast-downloads/<episode id>.audio` (as `.part` until it is all
+  there), and `PodcastState.downloads` says how each stands: under way with the bytes so far,
+  done, or failed with the reason. Only finished ones are remembered; unfinished files are
+  cleared at the next launch. Once done, `radio://stream/<id>` is answered from the file
+  (`openDownload`, which serves the part asked for), so nothing is asked of the episode's host.
+  Downloads are listed on the Podcasts tab with their total size, are removed one at a time
+  from the same button, and go when their show is unfollowed. Nothing is downloaded or deleted
+  by itself.
+- Not built: the chat has no podcast tools.
 
 ## Saving from Chrome
 
@@ -531,7 +583,8 @@ How it works:
   card asks "Just this one" or "All from …". "All" clears every pending card with that origin and
   adds it to `mutedOrigins` in settings; the checks then skip it (muted senders are excluded in the
   Gmail search itself). Settings > Updates lists muted origins with an Unmute button. One-off events
-  and draft cards have no origin, so x clears them straight away.
+  and draft cards have no origin, so x clears them straight away. Cards are cleared one at a
+  time; the Updates header has no "clear all".
 - An email card also offers to mute only the sender's emails whose **subject starts with** some
   text, filled in with a guess from the card's subject (what comes before the first colon or dash)
   and editable. That saves a `mutedOrigins` entry with a `subject`; the Gmail check drops matching

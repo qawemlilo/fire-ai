@@ -1,5 +1,5 @@
 import { stationFacts, statusText } from '../store'
-import { FavouriteButton, Transport, Volume } from './parts'
+import { FavouriteButton, Scrubber, Transport, Volume } from './parts'
 import type { RadioSkin } from './types'
 import Waves from './Waves'
 
@@ -35,14 +35,18 @@ export const tuner: RadioSkin = {
           <div className="rs-tuner-needle" style={{ left: `${s ? dialPlace(s.id) : 50}%` }} />
         </div>
         <div className="rs-tuner-display">
-          <Waves bars={36} className="mb-3 h-10 w-full text-[#ffb347]" />
+          {s?.podcast ? (
+            <Scrubber className="mb-3 h-10 w-full" />
+          ) : (
+            <Waves bars={36} className="mb-3 h-10 w-full text-[#ffb347]" />
+          )}
           <h2 className="rs-title truncate font-medium">{s?.name ?? 'No station'}</h2>
           <p className="mt-0.5 truncate text-[13px] opacity-70">
             {s ? stationFacts(s) || 'Internet radio' : 'Pick one from the list'}
           </p>
           <p className="mt-2 text-[12.5px]" role="status">
             <span className="rs-tuner-lamp" data-status={p.status} />
-            {statusText(p.status, Boolean(s))}
+            {statusText(p.status, Boolean(s), Boolean(s?.podcast))}
           </p>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">

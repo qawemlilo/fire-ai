@@ -1,5 +1,5 @@
 import { stationFacts, statusText } from '../store'
-import { FavouriteButton, StationIcon, Transport, Volume } from './parts'
+import { FavouriteButton, Scrubber, StationIcon, Transport, Volume } from './parts'
 import type { RadioSkin } from './types'
 import Waves from './Waves'
 
@@ -24,10 +24,14 @@ export const studio: RadioSkin = {
             className={`mt-2 text-[13.5px] ${p.status === 'error' ? 'text-bad' : p.status === 'playing' ? 'text-ok' : 'text-muted'}`}
             role="status"
           >
-            {statusText(p.status, Boolean(s))}
+            {statusText(p.status, Boolean(s), Boolean(s?.podcast))}
           </p>
         </div>
-        <Waves className="h-9 w-full max-w-64 text-ink opacity-70" />
+        {s?.podcast ? (
+          <Scrubber className="h-9 w-full max-w-96 text-ink [--rs-accent:var(--fire)]" />
+        ) : (
+          <Waves className="h-9 w-full max-w-64 text-ink opacity-70" />
+        )}
         <Transport
           p={p}
           button="rounded-full p-3 text-ink hover:bg-tile disabled:opacity-35"
@@ -36,7 +40,7 @@ export const studio: RadioSkin = {
         <div className="flex w-full max-w-72 items-center gap-3 text-ink [--rs-accent:var(--ink)]">
           <FavouriteButton
             p={p}
-            className={`rounded-full p-2 hover:bg-tile disabled:opacity-35 ${p.favourite ? 'text-fire' : 'text-muted'}`}
+            className={`rounded-full p-2 hover:bg-tile disabled:opacity-35 ${p.favourite ? 'text-fire' : s?.podcast ? 'bg-tile text-ink' : 'text-muted'}`}
           />
           <Volume p={p} className="flex-1" />
         </div>

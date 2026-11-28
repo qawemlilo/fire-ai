@@ -1350,7 +1350,7 @@ function RadioCard(): React.JSX.Element {
                 ? state.playing
                   ? 'Playing in its own window'
                   : 'In its own window'
-                : statusText(status, true)}
+                : statusText(status, true, Boolean(station.podcast))}
             </p>
           </div>
           <button

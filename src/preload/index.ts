@@ -219,6 +219,20 @@ const api: Api = {
     setMode: call('radio:setMode'),
     onChanged: listen('radio:changed')
   },
+  podcasts: {
+    state: call('podcasts:state'),
+    search: call('podcasts:search'),
+    follow: call('podcasts:follow'),
+    unfollow: call('podcasts:unfollow'),
+    episodes: call('podcasts:episodes'),
+    refresh: call('podcasts:refresh'),
+    progress: call('podcasts:progress'),
+    setPlayed: call('podcasts:setPlayed'),
+    playedAll: call('podcasts:playedAll'),
+    download: call('podcasts:download'),
+    removeDownload: call('podcasts:removeDownload'),
+    onChanged: listen('podcasts:changed')
+  },
   activity: { viewing: call('activity:viewing'), years: call('activity:years') },
   openExternal: call('openExternal'),
   onNavigate: listen('app:navigate')

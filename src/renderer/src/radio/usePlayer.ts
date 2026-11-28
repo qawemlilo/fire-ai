@@ -14,11 +14,14 @@ export function usePlayer(state: RadioState): SkinProps {
       favourite: Boolean(station && state.favourites.some((f) => f.id === station.id)),
       volume: state.volume,
       canStep: canStep(state),
+      speed: state.speed,
       toggle: radio.toggle,
       next: () => radio.step(1),
       previous: () => radio.step(-1),
       toggleFavourite: () => station && radio.toggleFavourite(station),
-      setVolume: radio.setVolume
+      setVolume: radio.setVolume,
+      skip: radio.skip,
+      setSpeed: radio.setSpeed
     }
   }, [state, status])
 }

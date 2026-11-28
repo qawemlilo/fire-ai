@@ -14,6 +14,7 @@ import {
   Star
 } from 'lucide-react'
 import type { RadioCountry, RadioState, RadioStation } from '../../../shared/types'
+import Podcasts from './Podcasts'
 import RadioSettings from './RadioSettings'
 import { SKINS, findSkin } from './skins'
 import { StationIcon } from './skins/parts'
@@ -47,7 +48,7 @@ const GENRES = [
 
 const SLEEP_CHOICES = [15, 30, 60, 90]
 
-type Tab = 'stations' | 'favourites' | 'recent'
+type Tab = 'stations' | 'favourites' | 'recent' | 'podcasts'
 
 const clock = (at: number): string =>
   new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
@@ -122,7 +123,9 @@ function StationRow(props: {
 }
 
 function Stations({ state }: { state: RadioState }): React.JSX.Element {
-  const [tab, setTab] = useState<Tab>(state.favourites.length > 0 ? 'favourites' : 'stations')
+  const [tab, setTab] = useState<Tab>(
+    state.station?.podcast ? 'podcasts' : state.favourites.length > 0 ? 'favourites' : 'stations'
+  )
   const [name, setName] = useState('')
   const [tag, setTag] = useState('')
   const countries = useCountries()
@@ -142,7 +145,8 @@ function Stations({ state }: { state: RadioState }): React.JSX.Element {
   const tabs: [Tab, string][] = [
     ['stations', 'Stations'],
     ['favourites', `Favourites${state.favourites.length ? ` ${state.favourites.length}` : ''}`],
-    ['recent', 'Recent']
+    ['recent', 'Recent'],
+    ['podcasts', 'Podcasts']
   ]
 
   let empty: React.ReactNode = null
@@ -168,7 +172,7 @@ function Stations({ state }: { state: RadioState }): React.JSX.Element {
   return (
     <section
       className="card flex min-h-0 min-w-0 flex-1 flex-col p-3 @3xl:order-1"
-      aria-label="Stations"
+      aria-label="Stations and podcasts"
     >
       <div className="flex items-center gap-1 px-1" role="tablist">
         {tabs.map(([id, label]) => (
@@ -255,7 +259,9 @@ function Stations({ state }: { state: RadioState }): React.JSX.Element {
         </div>
       )}
 
-      {empty ? (
+      {tab === 'podcasts' ? (
+        <Podcasts state={state} />
+      ) : empty ? (
         <p className="m-auto max-w-xs px-4 py-8 text-center text-[14px] leading-snug text-muted">
           {empty}
         </p>
@@ -274,17 +280,19 @@ function Stations({ state }: { state: RadioState }): React.JSX.Element {
           ))}
         </ul>
       )}
-      <p className="px-2 pt-2 text-[12px] text-muted">
-        Stations from{' '}
-        <button
-          className="hover:text-ink hover:underline"
-          onClick={() => void window.api.openExternal('https://www.radio-browser.info')}
-        >
-          radio-browser.info
-        </button>
-        , a free community directory
-        {state.libraries.some((l) => l.enabled) && ', and from the libraries in the settings'}.
-      </p>
+      {tab !== 'podcasts' && (
+        <p className="px-2 pt-2 text-[12px] text-muted">
+          Stations from{' '}
+          <button
+            className="hover:text-ink hover:underline"
+            onClick={() => void window.api.openExternal('https://www.radio-browser.info')}
+          >
+            radio-browser.info
+          </button>
+          , a free community directory
+          {state.libraries.some((l) => l.enabled) && ', and from the libraries in the settings'}.
+        </p>
+      )}
     </section>
   )
 }

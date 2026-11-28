@@ -1,8 +1,8 @@
 import { Maximize2, PanelBottom, PictureInPicture2, X } from 'lucide-react'
 import type { RadioState } from '../../../shared/types'
 import { barStyle } from './skins'
-import { FavouriteButton, StationIcon, Transport, Volume } from './skins/parts'
-import { radio, stationFacts, statusText } from './store'
+import { FavouriteButton, Scrubber, StationIcon, Transport, Volume } from './skins/parts'
+import { radio, smallLine } from './store'
 import Waves from './skins/Waves'
 import { usePlayer } from './usePlayer'
 
@@ -32,9 +32,7 @@ export default function RadioDock({ state }: { state: RadioState }): React.JSX.E
           <span className="min-w-0">
             <span className="block truncate text-[15px] font-semibold">{s?.name ?? 'Radio'}</span>
             <span className="rs-bar-muted block truncate text-[12.5px]" role="status">
-              {p.status === 'idle' && s
-                ? stationFacts(s) || statusText(p.status, true)
-                : statusText(p.status, Boolean(s))}
+              {smallLine(p.status, s)}
             </span>
           </span>
         </button>
@@ -47,6 +45,7 @@ export default function RadioDock({ state }: { state: RadioState }): React.JSX.E
           <X size={16} />
         </button>
       </div>
+      {s?.podcast && <Scrubber className="[--rs-accent:var(--rs-bar-accent,var(--fire))]" />}
       <div className="flex items-center">
         <Transport
           p={p}
@@ -54,7 +53,11 @@ export default function RadioDock({ state }: { state: RadioState }): React.JSX.E
           button="rs-bar-key"
           main="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--rs-bar-ink,var(--ink))] text-[var(--rs-bar-bg,var(--surface))] disabled:opacity-40"
         />
-        <Waves bars={14} className="rs-bar-muted mx-3 h-7 min-w-0 flex-1" />
+        {s?.podcast ? (
+          <span className="flex-1" />
+        ) : (
+          <Waves bars={14} className="rs-bar-muted mx-3 h-7 min-w-0 flex-1" />
+        )}
         <FavouriteButton p={p} className="rs-bar-key" />
       </div>
       <div className="flex items-center gap-1">

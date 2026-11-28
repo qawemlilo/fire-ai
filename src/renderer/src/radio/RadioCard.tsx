@@ -5,7 +5,7 @@ import './radio.css'
 import { FavouriteButton, StationIcon, Transport, Volume } from './skins/parts'
 import type { SkinProps } from './skins/types'
 import Waves from './skins/Waves'
-import { radio, stationFacts, statusText, useRadio } from './store'
+import { radio, smallLine, stationFacts, useRadio } from './store'
 import { usePlayer } from './usePlayer'
 import { useSearch } from './useSearch'
 
@@ -68,9 +68,7 @@ function Card({ state, onOpen }: { state: RadioState; onOpen(): void }): React.J
     ? 'Playing in its own window'
     : !s
       ? 'Pick a station to start'
-      : p.status === 'idle'
-        ? stationFacts(s) || statusText(p.status, true)
-        : statusText(p.status, true)
+      : smallLine(p.status, s)
   const statusColour =
     away || !s
       ? 'text-muted'
@@ -115,6 +113,7 @@ function Card({ state, onOpen }: { state: RadioState; onOpen(): void }): React.J
             {s ? (
               <Transport
                 p={p}
+                plain
                 size={17}
                 button="rounded-full p-2 text-ink hover:bg-tile disabled:opacity-35"
                 main="grid size-10 shrink-0 place-items-center rounded-full bg-ink text-surface hover:brightness-110 disabled:opacity-35"

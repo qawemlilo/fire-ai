@@ -216,6 +216,21 @@ import {
   toggleFavourite,
   updateRadio
 } from './radio'
+import {
+  downloadEpisode,
+  followPodcast,
+  onPodcastsChanged,
+  playedAll,
+  podcastEpisodes,
+  podcastState,
+  refreshPodcast,
+  removeDownload,
+  saveProgress,
+  searchPodcasts,
+  setPlayed,
+  unfollowPodcast,
+  watchPodcasts
+} from './podcasts'
 
 function broadcast(channel: string, payload?: unknown): void {
   for (const win of BrowserWindow.getAllWindows()) win.webContents.send(channel, payload)
@@ -255,6 +270,8 @@ export function registerIpc(): void {
     }
   })
   onRadioChanged((state) => broadcast('radio:changed', state))
+  onPodcastsChanged((state) => broadcast('podcasts:changed', state))
+  watchPodcasts()
   onGoogleSignedOut(() => broadcast('accounts:changed', accountStatus()))
   startScripts()
   startMonitor()
@@ -1039,6 +1056,22 @@ export function registerIpc(): void {
   ipcMain.handle('radio:sleep', (_e, minutes: unknown) => sleepRadio(minutes))
   ipcMain.handle('radio:clearRecent', () => clearRecent())
   ipcMain.handle('radio:setMode', (_e, mode: unknown) => setRadioMode(mode))
+
+  ipcMain.handle('podcasts:state', () => podcastState())
+  ipcMain.handle('podcasts:search', (_e, term: unknown) => searchPodcasts(term))
+  ipcMain.handle('podcasts:follow', (_e, show: unknown) => followPodcast(show))
+  ipcMain.handle('podcasts:unfollow', (_e, id: unknown) => unfollowPodcast(id))
+  ipcMain.handle('podcasts:episodes', (_e, id: unknown) => podcastEpisodes(id))
+  ipcMain.handle('podcasts:refresh', (_e, id: unknown) => refreshPodcast(id))
+  ipcMain.handle('podcasts:progress', (_e, id: unknown, position: unknown, duration: unknown) =>
+    saveProgress(id, position, duration)
+  )
+  ipcMain.handle('podcasts:setPlayed', (_e, ids: unknown, played: unknown) =>
+    setPlayed(ids, played)
+  )
+  ipcMain.handle('podcasts:playedAll', (_e, showId: unknown) => playedAll(showId))
+  ipcMain.handle('podcasts:download', (_e, id: unknown) => downloadEpisode(id))
+  ipcMain.handle('podcasts:removeDownload', (_e, id: unknown) => removeDownload(id))
 
   // What the window is showing, for the record of how the app is used. A window that closes
   // is showing nothing.
